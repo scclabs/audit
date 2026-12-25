@@ -1,0 +1,35 @@
+{{- if .Values.prometheusRule.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: audit-alerts
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: scclabs.audit.rules
+      rules:
+        - alert: AuditIngestorWALSpillGrowing
+          expr: audit_ingestor_wal_bytes > 104857600
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "audit-ingestor WAL spill exceeds 100MiB"
+            description: "Downstream VictoriaLogs or sink is lagging; audit events are spilling to local WAL."
+        - alert: AuditIngestorEventsDropped
+          expr: increase(audit_ingestor_events_dropped_total[5m]) > 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "audit-ingestor dropped audit events"
+            description: "Memory queue and WAL quota were exhausted; audit events were dropped."
+        - alert: AuditGatewayHighDenialRate
+          expr: rate(audit_gateway_denials_total[5m]) > 5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High 401/403 denial rate on audit-gateway"
+            description: "Possible credential brute-force or cross-tenant probing against audit-gateway."
+{{- end }}

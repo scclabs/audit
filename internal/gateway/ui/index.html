@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KubePort Audit Console</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #11182d;
+      --panel-2: #17203a;
+      --border: #263354;
+      --text: #e6ecf8;
+      --muted: #8fa1c7;
+      --accent: #4f8cff;
+      --accent-hover: #6aa0ff;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --info: #38bdf8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: 0.2px;
+    }
+    .brand-badge {
+      background: rgba(79, 140, 255, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(79, 140, 255, 0.35);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--mono);
+    }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .container { max-width: 1440px; margin: 0 auto; padding: 16px 20px 40px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .auth-grid {
+      display: grid;
+      grid-template-columns: 140px 180px 1fr auto auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(120px, 1fr)) auto;
+      gap: 8px;
+      align-items: center;
+    }
+    input, select, button {
+      font-family: inherit;
+      font-size: 13px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 7px 10px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: var(--panel-2);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    button.secondary:hover { border-color: var(--accent); }
+    button.sm { padding: 4px 9px; font-size: 12px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+    .tab {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .tab.active {
+      background: rgba(79, 140, 255, 0.18);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .stat-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat-label { color: var(--muted); font-size: 12px; }
+    .stat-val { font-size: 22px; font-weight: 700; margin-top: 4px; font-family: var(--mono); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid rgba(38, 51, 84, 0.7);
+      vertical-align: middle;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      background: rgba(23, 32, 58, 0.6);
+    }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: rgba(79, 140, 255, 0.08); }
+    .mono { font-family: var(--mono); font-size: 12px; }
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+    .pill-ok { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
+    .pill-denied { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+    .pill-fail { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .pill-info { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+    .pill-muted { background: rgba(143, 161, 199, 0.14); color: var(--muted); }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .err-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      padding: 9px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .drawer-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 18, 0.65);
+      z-index: 40;
+      justify-content: flex-end;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: min(680px, 95vw);
+      height: 100%;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 18px 20px;
+      overflow-y: auto;
+    }
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 6px 10px;
+      margin-bottom: 14px;
+    }
+    .kv-k { color: var(--muted); font-size: 12px; }
+    .kv-v { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--info);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin: 16px 0 8px;
+    }
+    pre {
+      background: #070b16;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .diff-row {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      background: var(--panel-2);
+    }
+    .diff-add { border-left: 3px solid var(--ok); }
+    .diff-replace { border-left: 3px solid var(--warn); }
+    .diff-remove { border-left: 3px solid var(--danger); }
+    .terminal {
+      background: #050810;
+      color: #d1fae5;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      height: 360px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .player-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+    .bar-track { flex: 1; height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+    .hidden { display: none !important; }
+    @media (max-width: 960px) {
+      .auth-grid, .filter-grid, .stats-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>KubePort Audit Console</span>
+      <span class="brand-badge" id="verBadge">audit.scclabs.dev/v1alpha1</span>
+    </div>
+    <div class="header-actions">
+      <button class="secondary sm" id="langBtn" type="button">EN</button>
+      <button class="secondary sm" id="clearTokenBtn" type="button" data-i18n="logout">清除凭据</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <div class="auth-grid">
+        <select id="scopeSelect">
+          <option value="namespace" data-i18n="scopeNS">命名空间 (Tenant)</option>
+          <option value="cluster" data-i18n="scopeCluster">全集群 (Admin)</option>
+          <option value="view" data-i18n="scopeView">跨空间视图 (View)</option>
+        </select>
+        <input id="scopeTarget" placeholder="namespace / view (如 acme)" value="acme" />
+        <input id="tokenInput" type="password" placeholder="Bearer Token (aud_u_* / aud_v_* / Workspace SA JWT / STS JWT)" />
+        <button id="connectBtn" type="button" data-i18n="connect">连接并查询</button>
+        <button id="refreshBtn" class="secondary" type="button" data-i18n="refresh">刷新</button>
+      </div>
+    </div>
+
+    <div id="errBanner" class="err-banner"></div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="events" data-i18n="tabEvents">审计事件时间线</div>
+      <div class="tab" data-tab="sessions" data-i18n="tabSessions">SSH 录屏回放 (.cast)</div>
+      <div class="tab" data-tab="stats" data-i18n="tabStats">统计分布</div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-label" data-i18n="kpiTotal">命中事件数</div>
+        <div class="stat-val" id="kpiTotal">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label" data-i18n="kpiDenied">拦截 / 拒绝 (Denied)</div>
+        <div class="stat-val" id="kpiDenied" style="color:#f87171">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label" data-i18n="kpiHigh">高危事件 (High/Critical)</div>
+        <div class="stat-val" id="kpiHigh" style="color:#fbbf24">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label" data-i18n="kpiRedacted">已脱敏 / 哈希链封签</div>
+        <div class="stat-val" id="kpiRedacted" style="color:#38bdf8">0 / 0</div>
+      </div>
+    </div>
+
+    <div id="panelEvents" class="card">
+      <div class="filter-grid" style="margin-bottom:12px">
+        <input id="fActor" placeholder="Actor (如 alice)" />
+        <input id="fCategory" placeholder="Category (如 workload.exec)" />
+        <input id="fWorkload" placeholder="Workload (如 llama3-sft)" />
+        <select id="fOutcome">
+          <option value="">All Outcomes</option>
+          <option value="Success">Success</option>
+          <option value="Denied">Denied</option>
+          <option value="Failure">Failure</option>
+        </select>
+        <select id="fRange">
+          <option value="24h">Last 24h</option>
+          <option value="1h">Last 1h</option>
+          <option value="168h">Last 7d</option>
+          <option value="720h">Last 30d</option>
+          <option value="">All Time</option>
+        </select>
+        <input id="fQuery" placeholder="Keyword / Resource..." />
+        <button id="searchBtn" type="button" data-i18n="search">查询</button>
+      </div>
+      <div class="status-bar">
+        <span id="eventsMeta">Ready</span>
+        <button id="loadMoreBtn" class="secondary sm hidden" type="button" data-i18n="loadMore">加载更多</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time (UTC)</th>
+              <th>Namespace</th>
+              <th>Actor</th>
+              <th>Source</th>
+              <th>Category / Action</th>
+              <th>Workload (8-Hop)</th>
+              <th>Outcome</th>
+              <th>Security</th>
+            </tr>
+          </thead>
+          <tbody id="eventsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="panelSessions" class="card hidden">
+      <div class="status-bar">
+        <span id="sessionsMeta">SSH asciicast v2 (.cast) sessions</span>
+        <button id="reloadSessionsBtn" class="secondary sm" type="button" data-i18n="refresh">刷新</button>
+      </div>
+      <div class="table-wrap" style="margin-bottom:14px">
+        <table>
+          <thead>
+            <tr>
+              <th>Time (UTC)</th>
+              <th>Session ID</th>
+              <th>SSH User / Fingerprint</th>
+              <th>Gateway / Route</th>
+              <th>Workload</th>
+              <th>Size / SHA-256</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="sessionsBody"></tbody>
+        </table>
+      </div>
+      <div id="playerCard" class="hidden">
+        <div class="section-title" id="playerTitle">Session Playback</div>
+        <div class="player-controls">
+          <button id="playPauseBtn" class="sm" type="button">Play</button>
+          <select id="speedSelect" style="width:80px">
+            <option value="1">1x</option>
+            <option value="2">2x</option>
+            <option value="4">4x</option>
+          </select>
+          <input id="scrubber" type="range" min="0" max="100" value="0" style="flex:1" />
+          <span class="mono" id="playerClock">0.0s / 0.0s</span>
+          <button id="downloadCastBtn" class="secondary sm" type="button">Download .cast</button>
+        </div>
+        <div id="terminalOut" class="terminal"></div>
+      </div>
+    </div>
+
+    <div id="panelStats" class="card hidden">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+        <div>
+          <div class="section-title">By Category</div>
+          <div id="statsCategory"></div>
+          <div class="section-title">By Component</div>
+          <div id="statsComponent"></div>
+        </div>
+        <div>
+          <div class="section-title">By Actor</div>
+          <div id="statsActor"></div>
+          <div class="section-title">By Outcome</div>
+          <div id="statsOutcome"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="drawerBackdrop" class="drawer-backdrop">
+    <div class="drawer">
+      <div class="drawer-header">
+        <strong id="drawerTitle" class="mono">Event Detail</strong>
+        <div style="display:flex;gap:8px">
+          <button id="traceBtn" class="secondary sm hidden" type="button">Trace Correlation</button>
+          <button id="copyJsonBtn" class="secondary sm" type="button">Copy JSON</button>
+          <button id="closeDrawerBtn" class="secondary sm" type="button">Close</button>
+        </div>
+      </div>
+      <div id="drawerBody"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const i18n = {
+        zh: {
+          logout: "清除凭据", scopeNS: "命名空间 (Tenant)", scopeCluster: "全集群 (Admin)", scopeView: "跨空间视图 (View)",
+          connect: "连接并查询", refresh: "刷新", tabEvents: "审计事件时间线", tabSessions: "SSH 录屏回放 (.cast)",
+          tabStats: "统计分布", kpiTotal: "命中事件数", kpiDenied: "拦截 / 拒绝 (Denied)",
+          kpiHigh: "高危事件 (High/Critical)", kpiRedacted: "已脱敏 / 哈希链封签", search: "查询", loadMore: "加载更多"
+        },
+        en: {
+          logout: "Clear Token", scopeNS: "Namespace (Tenant)", scopeCluster: "Cluster (Admin)", scopeView: "AuditView",
+          connect: "Connect & Query", refresh: "Refresh", tabEvents: "Audit Timeline", tabSessions: "SSH Recordings (.cast)",
+          tabStats: "Statistics", kpiTotal: "Total Events", kpiDenied: "Denied (401/403/422)",
+          kpiHigh: "High / Critical", kpiRedacted: "Redacted / Hash-Chained", search: "Search", loadMore: "Load More"
+        }
+      };
+      let lang = "zh";
+      let currentEvents = [];
+      let nextCursor = "";
+      let activeEvent = null;
+      let castFrames = [];
+      let castDuration = 0;
+      let castRawText = "";
+      let castTimer = null;
+      let castIdx = 0;
+      let castPlaying = false;
+      let castSessionName = "session.cast";
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const stripAnsi = (s) => String(s || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\x1b\][^\x07]*\x07/g, "");
+
+      function applyLang() {
+        const dict = i18n[lang];
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const k = el.getAttribute("data-i18n");
+          if (dict[k]) el.textContent = dict[k];
+        });
+        $("langBtn").textContent = lang === "zh" ? "EN" : "中文";
+      }
+
+      function showErr(msg) {
+        const el = $("errBanner");
+        if (!msg) { el.style.display = "none"; el.textContent = ""; return; }
+        el.style.display = "block";
+        el.textContent = msg;
+      }
+
+      function getToken() {
+        return $("tokenInput").value.trim() || sessionStorage.getItem("kp_audit_token") || "";
+      }
+
+      function saveSession() {
+        const t = $("tokenInput").value.trim();
+        if (t) sessionStorage.setItem("kp_audit_token", t);
+        sessionStorage.setItem("kp_audit_scope", $("scopeSelect").value);
+        sessionStorage.setItem("kp_audit_target", $("scopeTarget").value.trim());
+      }
+
+      async function apiFetch(path, asText) {
+        const tok = getToken();
+        const headers = {};
+        if (tok) headers["Authorization"] = "Bearer " + tok;
+        const resp = await fetch(path, { headers });
+        if (!resp.ok) {
+          let errText = resp.status + " " + resp.statusText;
+          try {
+            const j = await resp.json();
+            if (j && j.message) errText = resp.status + " " + (j.code || "") + ": " + j.message;
+          } catch (_) {}
+          throw new Error(errText);
+        }
+        return asText ? resp.text() : resp.json();
+      }
+
+      function buildBasePath() {
+        const scope = $("scopeSelect").value;
+        const target = $("scopeTarget").value.trim();
+        if (scope === "cluster") return "/v1/events";
+        if (scope === "view") {
+          if (!target) throw new Error("AuditView name is required");
+          return "/v1/views/" + encodeURIComponent(target) + "/events";
+        }
+        if (!target) throw new Error("Namespace is required");
+        return "/v1/namespaces/" + encodeURIComponent(target) + "/events";
+      }
+
+      function buildQueryParams(cursor) {
+        const p = new URLSearchParams();
+        const actor = $("fActor").value.trim();
+        const cat = $("fCategory").value.trim();
+        const wl = $("fWorkload").value.trim();
+        const out = $("fOutcome").value;
+        const q = $("fQuery").value.trim();
+        const rng = $("fRange").value;
+        if (actor) p.set("actor", actor);
+        if (cat) p.set("category", cat);
+        if (wl) p.set("workload", wl);
+        if (out) p.set("outcome", out);
+        if (q) p.set("q", q);
+        if (rng) {
+          const hours = parseInt(rng, 10);
+          if (hours > 0) {
+            const to = new Date();
+            const from = new Date(to.getTime() - hours * 3600 * 1000);
+            p.set("from", from.toISOString());
+            p.set("to", to.toISOString());
+          }
+        }
+        p.set("limit", "100");
+        if (cursor) p.set("cursor", cursor);
+        return p.toString();
+      }
+
+      async function loadEvents(append) {
+        showErr("");
+        saveSession();
+        try {
+          const base = buildBasePath();
+          const qs = buildQueryParams(append ? nextCursor : "");
+          const data = await apiFetch(base + (qs ? "?" + qs : ""), false);
+          const items = Array.isArray(data.items) ? data.items : [];
+          currentEvents = append ? currentEvents.concat(items) : items;
+          nextCursor = data.nextCursor || "";
+          $("loadMoreBtn").classList.toggle("hidden", !nextCursor);
+          $("eventsMeta").textContent = "Showing " + currentEvents.length + " / " + (data.total || currentEvents.length) + " events";
+          renderEvents();
+          updateKPIs(currentEvents);
+          renderStatsFromEvents(currentEvents);
+          if ($("scopeSelect").value === "namespace") {
+            loadNamespaceStats().catch(() => {});
+          }
+        } catch (err) {
+          showErr(err.message);
+        }
+      }
+
+      async function loadNamespaceStats() {
+        const ns = $("scopeTarget").value.trim();
+        if (!ns) return;
+        const stats = await apiFetch("/v1/namespaces/" + encodeURIComponent(ns) + "/stats", false);
+        renderBars("statsCategory", stats.byCategory || {});
+        renderBars("statsComponent", stats.byComponent || {});
+        renderBars("statsActor", stats.byActor || {});
+        renderBars("statsOutcome", stats.byOutcome || {});
+      }
+
+      function renderStatsFromEvents(items) {
+        const cat = {}, comp = {}, actor = {}, out = {};
+        items.forEach((ev) => {
+          cat[ev.category || "-"] = (cat[ev.category || "-"] || 0) + 1;
+          const sc = (ev.source && ev.source.component) || "-";
+          comp[sc] = (comp[sc] || 0) + 1;
+          const ac = (ev.actor && ev.actor.subject) || "-";
+          actor[ac] = (actor[ac] || 0) + 1;
+          const oc = (ev.outcome && ev.outcome.result) || "-";
+          out[oc] = (out[oc] || 0) + 1;
+        });
+        renderBars("statsCategory", cat);
+        renderBars("statsComponent", comp);
+        renderBars("statsActor", actor);
+        renderBars("statsOutcome", out);
+      }
+
+      function renderBars(elId, obj) {
+        const entries = Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, 12);
+        const max = entries.length ? entries[0][1] : 1;
+        if (!entries.length) {
+          $(elId).innerHTML = '<div class="mono" style="color:var(--muted)">No data</div>';
+          return;
+        }
+        $(elId).innerHTML = entries.map(([k, v]) => {
+          const pct = Math.max(4, Math.round((v / max) * 100));
+          return '<div class="bar-row"><span class="mono" style="width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(k) +
+            '</span><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div><span class="mono" style="width:44px;text-align:right">' + v + '</span></div>';
+        }).join("");
+      }
+
+      function updateKPIs(items) {
+        let denied = 0, high = 0, redacted = 0, chained = 0;
+        items.forEach((ev) => {
+          if (ev.outcome && ev.outcome.result === "Denied") denied++;
+          if (ev.severity === "high" || ev.severity === "critical") high++;
+          if (ev.detail && ev.detail.redacted) redacted++;
+          if (ev.integrity && ev.integrity.eventHash) chained++;
+        });
+        $("kpiTotal").textContent = String(items.length);
+        $("kpiDenied").textContent = String(denied);
+        $("kpiHigh").textContent = String(high);
+        $("kpiRedacted").textContent = redacted + " / " + chained;
+      }
+
+      function outcomePill(res, code) {
+        const cls = res === "Denied" ? "pill-denied" : res === "Failure" ? "pill-fail" : "pill-ok";
+        return '<span class="pill ' + cls + '">' + esc(res || "OK") + (code ? " " + code : "") + "</span>";
+      }
+
+      function renderEvents() {
+        const body = $("eventsBody");
+        if (!currentEvents.length) {
+          body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">No audit events found</td></tr>';
+          return;
+        }
+        body.innerHTML = currentEvents.map((ev, idx) => {
+          const ts = ev.timestamp ? new Date(ev.timestamp).toISOString().replace("T", " ").slice(0, 19) : "-";
+          const ns = (ev.tenant && ev.tenant.namespace) || "<cluster>";
+          const actor = (ev.actor && ev.actor.subject) || "-";
+          const role = (ev.actor && ev.actor.role) || "";
+          const src = (ev.source && ev.source.component) || "-";
+          const wl = ev.workloadRef ? (ev.workloadRef.kind + "/" + ev.workloadRef.name) : "-";
+          const secFlags = [];
+          if (ev.detail && ev.detail.redacted) secFlags.push('<span class="pill pill-info">REDACTED</span>');
+          if (ev.integrity && ev.integrity.eventHash) secFlags.push('<span class="pill pill-muted">SIGNED</span>');
+          return '<tr data-idx="' + idx + '">' +
+            '<td class="mono">' + esc(ts) + '</td>' +
+            '<td class="mono">' + esc(ns) + '</td>' +
+            '<td><div class="mono">' + esc(actor) + '</div><div style="font-size:11px;color:var(--muted)">' + esc(role) + '</div></td>' +
+            '<td><span class="pill pill-muted">' + esc(src) + '</span></td>' +
+            '<td><div class="mono">' + esc(ev.action) + '</div><div style="font-size:11px;color:var(--muted)">' + esc(ev.category) + '</div></td>' +
+            '<td class="mono">' + esc(wl) + '</td>' +
+            '<td>' + outcomePill(ev.outcome && ev.outcome.result, ev.outcome && ev.outcome.httpStatus) + '</td>' +
+            '<td>' + (secFlags.join(" ") || '<span class="mono" style="color:var(--muted)">-</span>') + '</td>' +
+            '</tr>';
+        }).join("");
+        body.querySelectorAll("tr[data-idx]").forEach((tr) => {
+          tr.addEventListener("click", () => openDrawer(currentEvents[parseInt(tr.getAttribute("data-idx"), 10)]));
+        });
+      }
+
+      function openDrawer(ev) {
+        activeEvent = ev;
+        $("drawerTitle").textContent = ev.action || ev.eventId;
+        $("traceBtn").classList.toggle("hidden", !ev.correlationId);
+        const kvs = [
+          ["Event ID", ev.eventId],
+          ["Correlation ID", ev.correlationId || "-"],
+          ["Timestamp", ev.timestamp],
+          ["Cluster / Scope", (ev.cluster || "-") + " / " + ((ev.tenant && ev.tenant.scope) || "-")],
+          ["Namespace / WS", ((ev.tenant && ev.tenant.namespace) || "<cluster>") + " / " + ((ev.tenant && ev.tenant.workspace) || "-")],
+          ["Actor", ((ev.actor && ev.actor.subject) || "-") + " (" + ((ev.actor && ev.actor.role) || "-") + ")"],
+          ["Principal", (ev.actor && ev.actor.principal) || "-"],
+          ["Impersonated By", (ev.actor && ev.actor.impersonatedBy) || "-"],
+          ["Source IPs", (ev.actor && ev.actor.sourceIPs && ev.actor.sourceIPs.join(", ")) || "-"],
+          ["User-Agent", (ev.actor && ev.actor.userAgent) || "-"],
+          ["Target", ev.target ? [ev.target.apiGroup, ev.target.resource, ev.target.subresource, ev.target.name].filter(Boolean).join(" / ") : "-"],
+          ["8-Hop Workload", ev.workloadRef ? (ev.workloadRef.kind + "/" + ev.workloadRef.name + (ev.workloadRef.role ? " (" + ev.workloadRef.role + " #" + (ev.workloadRef.rank || "0") + ")" : "")) : "-"]
+        ];
+        let html = '<div class="kv-grid">' + kvs.map(([k, v]) => '<div class="kv-k">' + esc(k) + '</div><div class="kv-v">' + esc(v) + '</div>').join("") + '</div>';
+
+        if (ev.detail && ev.detail.diffSummary && ev.detail.diffSummary.length) {
+          html += '<div class="section-title">Structured JSON Diff</div>';
+          html += ev.detail.diffSummary.map((d) => {
+            const cls = d.op === "add" ? "diff-add" : d.op === "remove" ? "diff-remove" : "diff-replace";
+            return '<div class="diff-row ' + cls + '"><strong>' + esc(d.op.toUpperCase()) + '</strong> ' + esc(d.path) +
+              (d.from !== undefined ? " : " + esc(JSON.stringify(d.from)) + " &rarr; " : " : ") +
+              (d.to !== undefined ? esc(JSON.stringify(d.to)) : "") + '</div>';
+          }).join("");
+        }
+
+        if (ev.detail && ev.detail.execCommand && ev.detail.execCommand.length) {
+          html += '<div class="section-title">Exec Command (Redacted)</div><pre>' + esc(ev.detail.execCommand.join(" ")) + '</pre>';
+        }
+
+        if (ev.integrity && ev.integrity.eventHash) {
+          html += '<div class="section-title">Tamper-Evident Hash Chain</div><pre>' + esc(JSON.stringify(ev.integrity, null, 2)) + '</pre>';
+        }
+
+        html += '<div id="traceSection"></div>';
+        html += '<div class="section-title">Canonical JSON</div><pre>' + esc(JSON.stringify(ev, null, 2)) + '</pre>';
+        $("drawerBody").innerHTML = html;
+        $("drawerBackdrop").classList.add("open");
+      }
+
+      async function loadTrace() {
+        if (!activeEvent || !activeEvent.correlationId) return;
+        const sec = $("traceSection");
+        sec.innerHTML = '<div class="section-title">Correlated Trace</div><div class="mono" style="color:var(--muted)">Loading...</div>';
+        try {
+          const data = await apiFetch("/v1/traces/" + encodeURIComponent(activeEvent.correlationId), false);
+          const items = data.items || [];
+          sec.innerHTML = '<div class="section-title">Correlated Trace (' + items.length + ' events)</div>' +
+            items.map((x) => '<div class="diff-row diff-add">' + esc(x.timestamp) + ' · <strong>' + esc(x.source && x.source.component) + '</strong> · ' + esc(x.action) + ' · ' + esc(x.outcome && x.outcome.result) + '</div>').join("");
+        } catch (err) {
+          sec.innerHTML = '<div class="section-title">Correlated Trace</div><div style="color:#f87171">' + esc(err.message) + '</div>';
+        }
+      }
+
+      async function loadSessions() {
+        showErr("");
+        saveSession();
+        const ns = $("scopeTarget").value.trim();
+        if (!ns) { showErr("Namespace is required to list SSH recordings"); return; }
+        try {
+          const data = await apiFetch("/v1/namespaces/" + encodeURIComponent(ns) + "/sessions", false);
+          const items = data.items || [];
+          $("sessionsMeta").textContent = "Found " + items.length + " SSH recording(s) in namespace " + ns;
+          const body = $("sessionsBody");
+          if (!items.length) {
+            body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">No SSH recordings indexed in this namespace</td></tr>';
+            return;
+          }
+          body.innerHTML = items.map((ev) => {
+            const s = (ev.detail && ev.detail.sshSession) || {};
+            const wl = ev.workloadRef ? (ev.workloadRef.kind + "/" + ev.workloadRef.name) : "-";
+            return '<tr>' +
+              '<td class="mono">' + esc((ev.timestamp || "").replace("T", " ").slice(0, 19)) + '</td>' +
+              '<td class="mono">' + esc(s.sessionId || "-") + '</td>' +
+              '<td class="mono">' + esc(s.sshUser || (ev.actor && ev.actor.subject) || "-") + '</td>' +
+              '<td class="mono">' + esc((s.gateway || "-") + " / " + (s.route || "-")) + '</td>' +
+              '<td class="mono">' + esc(wl) + '</td>' +
+              '<td class="mono">' + esc((s.bytesReceived || 0) + " B · " + String(s.recordingSha256 || "").slice(0, 18)) + '</td>' +
+              '<td><button class="sm replay-btn" data-sid="' + esc(s.sessionId || "") + '" type="button">Replay</button></td>' +
+              '</tr>';
+          }).join("");
+          body.querySelectorAll(".replay-btn").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              startReplay(ns, btn.getAttribute("data-sid"));
+            });
+          });
+        } catch (err) {
+          showErr(err.message);
+        }
+      }
+
+      async function startReplay(ns, sessionId) {
+        showErr("");
+        stopCast();
+        try {
+          const raw = await apiFetch("/v1/namespaces/" + encodeURIComponent(ns) + "/sessions/" + encodeURIComponent(sessionId) + "/cast", true);
+          castRawText = raw;
+          castSessionName = sessionId + ".cast";
+          castFrames = [];
+          const lines = raw.split(/\r?\n/).filter(Boolean);
+          for (let i = 1; i < lines.length; i++) {
+            try {
+              const f = JSON.parse(lines[i]);
+              if (Array.isArray(f) && f.length >= 3 && f[1] === "o") {
+                castFrames.push({ t: Number(f[0]) || 0, text: stripAnsi(f[2]) });
+              }
+            } catch (_) {}
+          }
+          castDuration = castFrames.length ? castFrames[castFrames.length - 1].t : 0;
+          castIdx = 0;
+          $("playerTitle").textContent = "SSH Session Replay: " + ns + " / " + sessionId + " (Self-Audited)";
+          $("terminalOut").textContent = "";
+          $("scrubber").value = "0";
+          $("playerClock").textContent = "0.0s / " + castDuration.toFixed(1) + "s";
+          $("playerCard").classList.remove("hidden");
+          playCast();
+        } catch (err) {
+          showErr(err.message);
+        }
+      }
+
+      function stopCast() {
+        castPlaying = false;
+        if (castTimer) { clearTimeout(castTimer); castTimer = null; }
+        $("playPauseBtn").textContent = "Play";
+      }
+
+      function renderToIndex(targetIdx) {
+        let buf = "";
+        for (let i = 0; i < targetIdx && i < castFrames.length; i++) buf += castFrames[i].text;
+        $("terminalOut").textContent = buf;
+        $("terminalOut").scrollTop = $("terminalOut").scrollHeight;
+        const curT = targetIdx > 0 && targetIdx <= castFrames.length ? castFrames[targetIdx - 1].t : 0;
+        $("playerClock").textContent = curT.toFixed(1) + "s / " + castDuration.toFixed(1) + "s";
+        $("scrubber").value = castFrames.length ? String(Math.round((targetIdx / castFrames.length) * 100)) : "0";
+      }
+
+      function playCast() {
+        if (!castFrames.length) return;
+        if (castIdx >= castFrames.length) castIdx = 0;
+        castPlaying = true;
+        $("playPauseBtn").textContent = "Pause";
+        const step = () => {
+          if (!castPlaying || castIdx >= castFrames.length) {
+            stopCast();
+            return;
+          }
+          const prevT = castIdx > 0 ? castFrames[castIdx - 1].t : 0;
+          const cur = castFrames[castIdx];
+          castIdx++;
+          renderToIndex(castIdx);
+          if (castIdx < castFrames.length) {
+            const speed = Number($("speedSelect").value) || 1;
+            const delayMs = Math.min(1500, Math.max(15, ((castFrames[castIdx].t - cur.t) * 1000) / speed));
+            castTimer = setTimeout(step, delayMs);
+          } else {
+            stopCast();
+          }
+        };
+        step();
+      }
+
+      // Wire events
+      document.querySelectorAll(".tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+          tab.classList.add("active");
+          const name = tab.getAttribute("data-tab");
+          $("panelEvents").classList.toggle("hidden", name !== "events");
+          $("panelSessions").classList.toggle("hidden", name !== "sessions");
+          $("panelStats").classList.toggle("hidden", name !== "stats");
+          if (name === "sessions") loadSessions();
+        });
+      });
+
+      $("connectBtn").addEventListener("click", () => loadEvents(false));
+      $("refreshBtn").addEventListener("click", () => loadEvents(false));
+      $("searchBtn").addEventListener("click", () => loadEvents(false));
+      $("loadMoreBtn").addEventListener("click", () => loadEvents(true));
+      $("reloadSessionsBtn").addEventListener("click", loadSessions);
+      $("closeDrawerBtn").addEventListener("click", () => $("drawerBackdrop").classList.remove("open"));
+      $("drawerBackdrop").addEventListener("click", (e) => { if (e.target === $("drawerBackdrop")) $("drawerBackdrop").classList.remove("open"); });
+      $("traceBtn").addEventListener("click", loadTrace);
+      $("copyJsonBtn").addEventListener("click", () => {
+        if (activeEvent && navigator.clipboard) navigator.clipboard.writeText(JSON.stringify(activeEvent, null, 2));
+      });
+      $("playPauseBtn").addEventListener("click", () => castPlaying ? stopCast() : playCast());
+      $("scrubber").addEventListener("input", () => {
+        stopCast();
+        const pct = Number($("scrubber").value) / 100;
+        castIdx = Math.round(pct * castFrames.length);
+        renderToIndex(castIdx);
+      });
+      $("downloadCastBtn").addEventListener("click", () => {
+        const blob = new Blob([castRawText], { type: "application/x-asciicast" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = castSessionName;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+      $("langBtn").addEventListener("click", () => { lang = lang === "zh" ? "en" : "zh"; applyLang(); });
+      $("clearTokenBtn").addEventListener("click", () => {
+        sessionStorage.removeItem("kp_audit_token");
+        $("tokenInput").value = "";
+        currentEvents = [];
+        renderEvents();
+        updateKPIs([]);
+      });
+
+      // Restore session settings & fetch gateway version
+      const savedScope = sessionStorage.getItem("kp_audit_scope");
+      const savedTarget = sessionStorage.getItem("kp_audit_target");
+      const savedToken = sessionStorage.getItem("kp_audit_token");
+      if (savedScope) $("scopeSelect").value = savedScope;
+      if (savedTarget) $("scopeTarget").value = savedTarget;
+      if (savedToken) $("tokenInput").value = savedToken;
+      applyLang();
+      fetch("/v1/version").then((r) => r.json()).then((v) => {
+        if (v && v.version) $("verBadge").textContent = "v" + v.version;
+      }).catch(() => {});
+    })();
+  </script>
+</body>
+</html>

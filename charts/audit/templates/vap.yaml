@@ -1,0 +1,40 @@
+# Kubernetes 1.30+ ValidatingAdmissionPolicy protecting AuditTenant & AuditView
+# status credential hashes from tampering and preventing accidental deletion of
+# AuditTenant/default by tenant users.
+{{- if .Values.vap.enabled }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: audit-protect-tenant-and-view-status
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["audit.scclabs.dev"]
+        apiVersions: ["v1alpha1"]
+        operations: ["UPDATE"]
+        resources: ["audittenants/status", "auditviews/status", "auditexportjobs/status"]
+      - apiGroups: ["audit.scclabs.dev"]
+        apiVersions: ["v1alpha1"]
+        operations: ["DELETE"]
+        resources: ["audittenants"]
+  validations:
+    - expression: >-
+        request.operation != 'UPDATE' ||
+        request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:audit-manager' ||
+        'system:masters' in request.userInfo.groups
+      message: "only audit-manager or cluster-admin may update AuditTenant/AuditView/AuditExportJob status"
+    - expression: >-
+        request.operation != 'DELETE' ||
+        request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:audit-manager' ||
+        'system:masters' in request.userInfo.groups
+      message: "tenants may not delete AuditTenant/default; use spec.suspend or contact cluster-admin"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: audit-protect-tenant-and-view-status
+spec:
+  policyName: audit-protect-tenant-and-view-status
+  validationActions: ["Deny"]
+{{- end }}

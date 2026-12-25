@@ -1,0 +1,207 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-manager
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.manager.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: audit-manager
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: audit-manager
+    spec:
+      serviceAccountName: audit-manager
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: manager
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/audit-manager"]
+          args:
+            - "--external-url={{ .Values.manager.externalGatewayURL }}"
+            - "--auto-enable-selector={{ .Values.manager.autoEnableSelector }}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-ingestor
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.ingestor.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: audit-ingestor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: audit-ingestor
+    spec:
+      serviceAccountName: audit-ingestor
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: ingestor
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/audit-ingestor"]
+          args:
+            - "--listen-addr={{ .Values.ingestor.listenAddr }}"
+            - "--cluster-name={{ .Values.clusterName }}"
+            - "--victorialogs-url={{ .Values.ingestor.victoriaLogs.url }}"
+            - "--drop-readonly-system={{ .Values.ingestor.dropReadOnlySystem }}"
+            - "--enable-k8s-events-bridge={{ .Values.ingestor.enableK8sEventsBridge }}"
+            {{- if .Values.ingestor.wal.enabled }}
+            - "--wal-dir={{ .Values.ingestor.wal.dir }}"
+            - "--wal-max-bytes={{ .Values.ingestor.wal.maxBytes | int64 }}"
+            {{- end }}
+          env:
+            - name: AUDIT_INGEST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: audit-ingestor-secrets
+                  key: token
+            - name: AUDIT_HASH_CHAIN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: audit-ingestor-secrets
+                  key: hashChainKey
+          ports:
+            - name: http
+              containerPort: 8443
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          {{- if .Values.ingestor.wal.enabled }}
+          volumeMounts:
+            - name: wal
+              mountPath: {{ .Values.ingestor.wal.dir }}
+          {{- end }}
+      {{- if .Values.ingestor.wal.enabled }}
+      volumes:
+        - name: wal
+          emptyDir: {}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: audit-ingestor
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: audit-ingestor
+  ports:
+    - name: http
+      port: 8443
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-gateway
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: audit-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: audit-gateway
+    spec:
+      serviceAccountName: audit-gateway
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: gateway
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/audit-gateway"]
+          args:
+            - "--listen-addr={{ .Values.gateway.listenAddr }}"
+            - "--enable-ui={{ .Values.gateway.enableUI }}"
+            - "--cluster-name={{ .Values.clusterName }}"
+            - "--victorialogs-url={{ .Values.gateway.victoriaLogs.url }}"
+            - "--sts-audience={{ .Values.gateway.stsAudience }}"
+            {{- if .Values.gateway.stsJWKSURL }}
+            - "--sts-jwks-url={{ .Values.gateway.stsJWKSURL }}"
+            {{- end }}
+            - "--self-audit-url=http://audit-ingestor.{{ .Release.Namespace }}.svc:8443/ingest/v1/events"
+          env:
+            - name: AUDIT_INGEST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: audit-ingestor-secrets
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8080
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: audit-gateway
+  namespace: {{ .Release.Namespace }}
+spec:
+  type: {{ .Values.gateway.service.type }}
+  selector:
+    app.kubernetes.io/name: audit-gateway
+  ports:
+    - name: http
+      port: {{ .Values.gateway.service.port }}
+      targetPort: http

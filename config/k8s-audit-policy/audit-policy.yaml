@@ -1,0 +1,82 @@
+# Recommended kube-apiserver audit policy baseline for KubePort clusters.
+# Mount into kube-apiserver with --audit-policy-file and --audit-webhook-config-file
+# pointing to https://audit-ingestor.audit-system.svc:8443/ingest/v1/k8s-audit.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - "RequestReceived"
+rules:
+  # 1. Drop high-frequency health/metrics/discovery endpoints.
+  - level: None
+    nonResourceURLs:
+      - "/healthz*"
+      - "/readyz*"
+      - "/livez*"
+      - "/metrics"
+      - "/version"
+      - "/openapi/*"
+
+  # 2. Drop leader-election leases and endpoint heartbeat churn.
+  - level: None
+    resources:
+      - group: "coordination.k8s.io"
+        resources: ["leases"]
+      - group: ""
+        resources: ["endpoints"]
+      - group: "discovery.k8s.io"
+        resources: ["endpointslices"]
+
+  # 3. NEVER log Secret, TokenReview, or TokenRequest payloads (Metadata only).
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets", "serviceaccounts/token"]
+      - group: "authentication.k8s.io"
+        resources: ["tokenreviews"]
+      - group: "authorization.k8s.io"
+        resources: ["subjectaccessreviews", "selfsubjectaccessreviews", "localsubjectaccessreviews"]
+      - group: "certificates.k8s.io"
+        resources: ["certificatesigningrequests"]
+
+  # 4. Always capture interactive / privileged pod subresources.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/exec", "pods/attach", "pods/portforward", "pods/ephemeralcontainers"]
+
+  # 5. Capture full RequestResponse on all *.scclabs.dev CRD writes.
+  - level: RequestResponse
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+    resources:
+      - group: "workspace.scclabs.dev"
+      - group: "obs.scclabs.dev"
+      - group: "metering.scclabs.dev"
+      - group: "audit.scclabs.dev"
+      - group: "devbox.scclabs.dev"
+      - group: "training.scclabs.dev"
+      - group: "infer.scclabs.dev"
+      - group: "sshgw.scclabs.dev"
+      - group: "fileserver.scclabs.dev"
+      - group: "voltrash.scclabs.dev"
+      - group: "imgbuild.scclabs.dev"
+      - group: "modelhub.scclabs.dev"
+      - group: "datadock.scclabs.dev"
+      - group: "nodehealth.scclabs.dev"
+
+  # 6. Capture RequestResponse on tenant core mutations and RBAC changes.
+  - level: RequestResponse
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+    resources:
+      - group: ""
+        resources: ["persistentvolumeclaims", "configmaps", "services", "serviceaccounts", "namespaces"]
+      - group: "rbac.authorization.k8s.io"
+      - group: "networking.k8s.io"
+      - group: "gateway.networking.k8s.io"
+
+  # 7. Drop read-only informer traffic from system controllers.
+  - level: None
+    verbs: ["get", "list", "watch"]
+    userGroups: ["system:nodes", "system:serviceaccounts:kube-system"]
+
+  # 8. Default fallback: Metadata for remaining requests.
+  - level: Metadata

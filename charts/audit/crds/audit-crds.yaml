@@ -1,0 +1,234 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: auditpolicies.audit.scclabs.dev
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  group: audit.scclabs.dev
+  names:
+    categories: [audit]
+    kind: AuditPolicy
+    listKind: AuditPolicyList
+    plural: auditpolicies
+    shortNames: [apol]
+    singular: auditpolicy
+  scope: Cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Paused
+          type: boolean
+          jsonPath: .spec.paused
+        - name: HotDays
+          type: integer
+          jsonPath: .spec.retention.hotSearchDays
+        - name: ArchiveDays
+          type: integer
+          jsonPath: .spec.retention.archiveDays
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            apiVersion: { type: string }
+            kind: { type: string }
+            metadata: { type: object }
+            spec:
+              type: object
+              properties:
+                paused: { type: boolean }
+                sources:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                redaction:
+                  type: object
+                  properties:
+                    mode: { type: string, default: Strict, enum: [Strict] }
+                    extraSensitiveKeys:
+                      type: array
+                      items: { type: string }
+                    keepFingerprintPrefixBytes: { type: integer, minimum: 4, maximum: 16 }
+                retention:
+                  type: object
+                  properties:
+                    hotSearchDays: { type: integer, minimum: 1 }
+                    archiveDays: { type: integer, minimum: 1 }
+                sinks:
+                  type: object
+                  properties:
+                    primaryStoreRef: { type: string }
+                    exportSinkRefs:
+                      type: array
+                      items: { type: string }
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: auditsinks.audit.scclabs.dev
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  group: audit.scclabs.dev
+  names:
+    categories: [audit]
+    kind: AuditSink
+    listKind: AuditSinkList
+    plural: auditsinks
+    shortNames: [asink]
+    singular: auditsink
+  scope: Cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Type
+          type: string
+          jsonPath: .spec.type
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            apiVersion: { type: string }
+            kind: { type: string }
+            metadata: { type: object }
+            spec:
+              type: object
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  enum: [VictoriaLogs, ClickHouse, S3, Kafka, OTLP, Webhook, File]
+                format: { type: string, enum: [jsonl, cloudevents, ocsf, parquet] }
+                compression: { type: string, enum: [none, gzip, zstd] }
+                emitWindowManifest: { type: boolean }
+                endpoint: { type: string }
+                secretRef:
+                  type: object
+                  properties: { name: { type: string } }
+                caSecretRef:
+                  type: object
+                  properties: { name: { type: string } }
+                s3:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: auditviews.audit.scclabs.dev
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  group: audit.scclabs.dev
+  names:
+    categories: [audit]
+    kind: AuditView
+    listKind: AuditViewList
+    plural: auditviews
+    shortNames: [av]
+    singular: auditview
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Secret
+          type: string
+          jsonPath: .status.credentialsSecret
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            apiVersion: { type: string }
+            kind: { type: string }
+            metadata: { type: object }
+            spec:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: auditexportjobs.audit.scclabs.dev
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  group: audit.scclabs.dev
+  names:
+    categories: [audit]
+    kind: AuditExportJob
+    listKind: AuditExportJobList
+    plural: auditexportjobs
+    shortNames: [aej]
+    singular: auditexportjob
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Records
+          type: integer
+          jsonPath: .status.recordCount
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            apiVersion: { type: string }
+            kind: { type: string }
+            metadata: { type: object }
+            spec:
+              type: object
+              required: [from, to]
+              properties:
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+                format: { type: string, default: jsonl, enum: [jsonl, parquet, csv] }
+                sinkRef: { type: string }
+                category: { type: string }
+                actor: { type: string }
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true

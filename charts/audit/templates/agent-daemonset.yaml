@@ -1,0 +1,56 @@
+{{- if .Values.agent.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: audit-agent
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: audit-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: audit-agent
+    spec:
+      {{- with .Values.agent.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.agent.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: agent
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/audit-agent"]
+          args:
+            - "--file={{ .Values.agent.auditLogFile }}"
+            - "--checkpoint=/var/lib/audit-agent/offset"
+            - "--ingestor-otlp-url=http://audit-ingestor.{{ .Release.Namespace }}.svc:8443/ingest/v1/otlp"
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: AUDIT_INGEST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: audit-ingestor-secrets
+                  key: token
+          volumeMounts:
+            - name: k8s-audit-log
+              mountPath: /var/log/kubernetes/audit
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/audit-agent
+      volumes:
+        - name: k8s-audit-log
+          hostPath:
+            path: /var/log/kubernetes/audit
+            type: DirectoryOrCreate
+        - name: state
+          emptyDir: {}
+{{- end }}

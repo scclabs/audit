@@ -1,0 +1,102 @@
+apiVersion: audit.scclabs.dev/v1alpha1
+kind: AuditPolicy
+metadata:
+  name: default
+spec:
+  paused: false
+  sources:
+    kubernetesAudit:
+      enabled: true
+      dropReadOnlySystemTraffic: true
+      captureSubresources: ["exec", "attach", "portforward", "ephemeralcontainers", "token"]
+      captureAdmissionDenials: true
+    kubeportComponents:
+      enabled: true
+      captureK8sEventsFrom:
+        - workspace
+        - observability
+        - metering
+        - devbox
+        - training
+        - infersvc
+        - sshgw
+        - fileserver
+        - voltrash
+        - imgbuild
+        - modelhub
+        - datadock
+        - nodehealth
+    sshSessionRecording:
+      enabled: true
+      archiveSinkRef: s3-worm-archive
+  redaction:
+    mode: Strict
+    extraSensitiveKeys: ["HF_TOKEN", "WANDB_API_KEY", "OPENAI_API_KEY"]
+    keepFingerprintPrefixBytes: 4
+  retention:
+    hotSearchDays: 30
+    archiveDays: 365
+  sinks:
+    primaryStoreRef: victorialogs-hot
+    exportSinkRefs:
+      - s3-worm-archive
+---
+apiVersion: audit.scclabs.dev/v1alpha1
+kind: AuditSink
+metadata:
+  name: s3-worm-archive
+spec:
+  type: S3
+  format: jsonl
+  compression: gzip
+  emitWindowManifest: true
+  s3:
+    endpoint: "https://s3.internal.example.com"
+    bucket: "kubeport-audit-worm"
+    prefix: "clusters/prod-gpu-bj1"
+    region: "cn-north-1"
+    objectLockMode: COMPLIANCE
+    objectLockRetainDays: 180
+    secretRef:
+      name: audit-s3-credentials
+---
+apiVersion: audit.scclabs.dev/v1alpha1
+kind: AuditTenant
+metadata:
+  name: default
+  namespace: acme
+spec:
+  suspend: false
+  memberVisibility: SelfOnly
+  allowSSHRecordingPlayback: true
+  limits:
+    qps: 20
+    burst: 40
+    maxRange: "720h"
+---
+apiVersion: audit.scclabs.dev/v1alpha1
+kind: AuditView
+metadata:
+  name: secops-all-tenants
+  namespace: audit-system
+spec:
+  namespaceSelector:
+    matchExpressions:
+      - key: workspace.scclabs.dev/name
+        operator: Exists
+  excludeNamespaces: ["kube-system", "audit-system"]
+  allowSSHRecordingPlayback: false
+  limits:
+    qps: 30
+    burst: 60
+    maxRange: "2160h"
+---
+apiVersion: audit.scclabs.dev/v1alpha1
+kind: AuditExportJob
+metadata:
+  name: q4-compliance-export
+  namespace: acme
+spec:
+  from: "2026-10-01T00:00:00Z"
+  to: "2026-12-31T23:59:59Z"
+  format: jsonl

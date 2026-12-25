@@ -1,0 +1,107 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: audittenants.audit.scclabs.dev
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  group: audit.scclabs.dev
+  names:
+    categories:
+      - audit
+    kind: AuditTenant
+    listKind: AuditTenantList
+    plural: audittenants
+    shortNames:
+      - at
+    singular: audittenant
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: AuditURL
+          type: string
+          jsonPath: .status.auditURL
+        - name: Secret
+          type: string
+          jsonPath: .status.credentialsSecret
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-validations:
+            - rule: "self.metadata.name == 'default'"
+              message: "AuditTenant is a per-namespace singleton whose metadata.name must be 'default'"
+          properties:
+            apiVersion: { type: string }
+            kind: { type: string }
+            metadata: { type: object }
+            spec:
+              type: object
+              properties:
+                suspend: { type: boolean }
+                memberVisibility:
+                  type: string
+                  default: SelfOnly
+                  enum: [None, SelfOnly, NamespaceOperational]
+                allowSSHRecordingPlayback: { type: boolean, default: false }
+                rotateID: { type: string, maxLength: 128 }
+                extraCredentials:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    required: [name]
+                    properties:
+                      name: { type: string, minLength: 1, maxLength: 32 }
+                      rotateID: { type: string, maxLength: 128 }
+                      expiresAt: { type: string, format: date-time }
+                limits:
+                  type: object
+                  properties:
+                    qps: { type: integer, minimum: 0 }
+                    burst: { type: integer, minimum: 0 }
+                    maxConcurrent: { type: integer, minimum: 0 }
+                    maxRange: { type: string }
+            status:
+              type: object
+              properties:
+                phase: { type: string }
+                auditURL: { type: string }
+                credentialsSecret: { type: string }
+                activeRotateID: { type: string }
+                lastRotatedAt: { type: string, format: date-time }
+                observedGeneration: { type: integer }
+                userCredentialHashes:
+                  type: array
+                  items:
+                    type: object
+                    required: [hash]
+                    properties:
+                      keyID: { type: string }
+                      hash: { type: string }
+                      expiresAt: { type: string, format: date-time }
+                extraCredentials:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name: { type: string }
+                      secretName: { type: string }
+                      activeRotateID: { type: string }
+                      lastRotatedAt: { type: string, format: date-time }
+                      expiresAt: { type: string, format: date-time }
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true

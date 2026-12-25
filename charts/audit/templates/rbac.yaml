@@ -1,0 +1,160 @@
+# Zero-Secret RBAC boundary for audit-gateway and audit-ingestor.
+# Only audit-manager may create/update tenant credential Secrets in tenant namespaces.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: audit-manager
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: audit-ingestor
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: audit-gateway
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: audit-manager
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["audit.scclabs.dev"]
+    resources: ["auditpolicies", "auditsinks", "audittenants", "auditviews", "auditexportjobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: ["audit.scclabs.dev"]
+    resources: ["auditpolicies/status", "auditsinks/status", "audittenants/status", "auditviews/status", "auditexportjobs/status"]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: audit-ingestor
+rules:
+  # Read-only metadata & events for KubePort 8-hop workload attribution and events bridge.
+  # Deliberately ZERO secrets permissions.
+  - apiGroups: [""]
+    resources: ["namespaces", "pods", "serviceaccounts"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps", "batch", "jobset.x-k8s.io", "trainer.kubeflow.org", "leaderworkerset.x-k8s.io"]
+    resources: ["deployments", "replicasets", "statefulsets", "jobs", "jobsets", "trainjobs", "leaderworkersets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["devbox.scclabs.dev", "training.scclabs.dev", "infer.scclabs.dev", "imgbuild.scclabs.dev", "modelhub.scclabs.dev", "fileserver.scclabs.dev", "workspace.scclabs.dev"]
+    resources: ["devboxes", "traintasks", "inferenceservices", "imagebuilds", "modelsyncjobs", "fileservers", "workspaces"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: audit-gateway
+rules:
+  # Deliberately ZERO secrets permissions: authenticates via CRD SHA-256 digests,
+  # Ed25519 STS JWKS, and Kubernetes TokenReview + ServiceAccount metadata.
+  - apiGroups: ["audit.scclabs.dev"]
+    resources: ["audittenants", "auditviews"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: audit-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: audit-manager
+subjects:
+  - kind: ServiceAccount
+    name: audit-manager
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: audit-ingestor
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: audit-ingestor
+subjects:
+  - kind: ServiceAccount
+    name: audit-ingestor
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: audit-gateway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: audit-gateway
+subjects:
+  - kind: ServiceAccount
+    name: audit-gateway
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: audit-manager-tenant-secrets
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["audit-credentials"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: audit-manager-tenant-secrets
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: audit-manager-tenant-secrets
+subjects:
+  - kind: ServiceAccount
+    name: audit-manager
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: audit-manager-view-secrets
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: audit-manager-view-secrets
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: audit-manager-view-secrets
+subjects:
+  - kind: ServiceAccount
+    name: audit-manager
+    namespace: {{ .Release.Namespace }}

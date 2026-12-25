@@ -1,0 +1,57 @@
+image:
+  repository: ghcr.io/scclabs/audit
+  tag: ""
+  pullPolicy: IfNotPresent
+
+clusterName: local
+
+tolerations: []
+nodeSelector: {}
+
+manager:
+  replicas: 1
+  autoEnableSelector: "audit.scclabs.dev/enabled=true"
+  externalGatewayURL: "https://audit.example.com"
+
+ingestor:
+  replicas: 1
+  listenAddr: ":8443"
+  dropReadOnlySystem: true
+  enableK8sEventsBridge: true
+  # Optional explicit secrets; when empty a stable per-release Secret is generated.
+  bearerToken: ""
+  hashChainKey: ""
+  victoriaLogs:
+    url: ""
+  wal:
+    enabled: true
+    dir: "/var/lib/audit-wal"
+    maxBytes: 536870912
+
+gateway:
+  replicas: 2
+  listenAddr: ":8080"
+  enableUI: true
+  stsAudience: "audit-gateway"
+  stsJWKSURL: ""
+  victoriaLogs:
+    url: ""
+  service:
+    type: ClusterIP
+    port: 80
+
+vap:
+  enabled: true
+
+prometheusRule:
+  enabled: false
+
+agent:
+  enabled: false
+  auditLogFile: "/var/log/kubernetes/audit/audit.log"
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: ""
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
