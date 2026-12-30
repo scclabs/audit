@@ -11,6 +11,7 @@
 | [`values/audit-managed-k8s.yaml`](./values/audit-managed-k8s.yaml) | 托管 K8s 叠加配置样本（启用 `audit-agent` DaemonSet 断点采集控制面审计文件） |
 | [`k8s-apiserver/audit-policy.yaml`](./k8s-apiserver/audit-policy.yaml) | `kube-apiserver` 生产审计策略样本（已内置 `gpu-operator` / NFD / `hami` 高频状态与设备锁更新降噪） |
 | [`k8s-apiserver/webhook-config.yaml.example`](./k8s-apiserver/webhook-config.yaml.example) | 自建集群 `kube-apiserver` 审计 Webhook 接入配置样本 |
+| [`grafana/audit-dashboard.json`](./grafana/audit-dashboard.json) | Grafana 审计日志看板（基于 VictoriaLogs，支持多维度筛选与全文检索） |
 
 ---
 

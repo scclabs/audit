@@ -23,8 +23,12 @@ ingestor:
   hashChainKey: ""
   tls:
     enabled: true
-    # Optional pre-existing TLS Secret containing tls.crt, tls.key, and ca.crt.
-    # When empty, the chart generates and persists a 10-year CA and server certificate.
+    # Secret name storing ca.crt, tls.crt, and tls.key.
+    # When createIfMissing is true, the chart reuses the existing Secret if present
+    # and generates a persistent 10-year CA + server certificate if missing.
+    secretName: "audit-ingestor-tls"
+    createIfMissing: true
+    # Optional legacy alias for secretName (takes precedence when non-empty).
     existingSecret: ""
     extraDNSNames: []
     extraIPs: []

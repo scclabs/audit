@@ -14,7 +14,7 @@ releases:
       - audit
     chart:
       name: oci://ghcr.io/scclabs/charts/audit
-      version: 0.1.1
+      version: 0.1.2
       # 本地调试未发布的 Chart 修改时可切换回本地路径：
       # name: ../charts/audit
     wait: true

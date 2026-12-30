@@ -25,10 +25,12 @@ ingestor:
   bearerToken: ""
   hashChainKey: ""
   # Kubernetes client-go 仅在 https:// 下才会发送 Bearer Token，生产环境保持 true。
-  # existingSecret 留空时首次安装会自动生成并持久化 10 年期 CA 与服务端证书至 Secret/audit-ingestor-tls。
+  # 指定 secretName 后，集群里不存在该 Secret 时自动生成 10 年期自签 CA + 服务端证书并持久化；
+  # 已存在时直接复用原证书不覆盖（如希望完全由外部管理且不再由 Chart 渲染，可将 createIfMissing 设为 false）。
   tls:
     enabled: true
-    existingSecret: ""
+    secretName: "audit-ingestor-tls"
+    createIfMissing: true
     extraDNSNames: []
     extraIPs: []
   service:

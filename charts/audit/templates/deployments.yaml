@@ -1,6 +1,6 @@
 {{- $ingestorScheme := ternary "https" "http" .Values.ingestor.tls.enabled -}}
 {{- $ingestorProbeScheme := ternary "HTTPS" "HTTP" .Values.ingestor.tls.enabled -}}
-{{- $ingestorTLSSecret := .Values.ingestor.tls.existingSecret | default "audit-ingestor-tls" -}}
+{{- $ingestorTLSSecret := .Values.ingestor.tls.existingSecret | default .Values.ingestor.tls.secretName | default "audit-ingestor-tls" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

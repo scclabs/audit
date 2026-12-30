@@ -1,7 +1,7 @@
 scclabs/audit has been deployed to namespace {{ .Release.Namespace }}.
 
 {{- if .Values.ingestor.tls.enabled }}
-{{- $tlsSecret := .Values.ingestor.tls.existingSecret | default "audit-ingestor-tls" }}
+{{- $tlsSecret := .Values.ingestor.tls.existingSecret | default .Values.ingestor.tls.secretName | default "audit-ingestor-tls" }}
 To generate /etc/kubernetes/audit/webhook-config.yaml on each control-plane node
 (uses ClusterIP + tls-server-name so host-network kube-apiserver / K3s works without cluster DNS):
 

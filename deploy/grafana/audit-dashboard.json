@@ -1,0 +1,717 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "KubePort / scclabs/audit 统一多租户安全审计日志看板（基于 VictoriaLogs 数据源）",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "审计总览 (Overview)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "blue", "value": null }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 },
+      "id": 1,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:~\"^(${outcome:pipe})$\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats count() as total",
+          "queryType": "stats",
+          "refId": "A"
+        }
+      ],
+      "title": "命中审计事件总数",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:=\"Denied\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats count() as denied",
+          "queryType": "stats",
+          "refId": "A"
+        }
+      ],
+      "title": "拦截 / 拒绝 (Denied)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:=\"Failure\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats count() as failure",
+          "queryType": "stats",
+          "refId": "A"
+        }
+      ],
+      "title": "失败操作 (Failure)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "purple", "value": null }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:~\"^(${outcome:pipe})$\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats count_uniq(actor_subject) as actors",
+          "queryType": "stats",
+          "refId": "A"
+        }
+      ],
+      "title": "活跃操作主体数 (Unique Actors)",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 101,
+      "title": "趋势与分布 (Trends & Top Breakdown)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "stacking": { "group": "A", "mode": "normal" }
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byRegexp", "options": ".*Denied.*" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": ".*Failure.*" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": ".*Success.*" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 7, "w": 16, "x": 0, "y": 6 },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": ["sum"],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:~\"^(${outcome:pipe})$\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats by (outcome_result) count() as events",
+          "legendFormat": "{{outcome_result}}",
+          "queryType": "statsRange",
+          "refId": "A"
+        }
+      ],
+      "title": "审计事件时间趋势（按结果分类）",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 6 },
+      "id": 6,
+      "options": {
+        "displayLabels": ["percent"],
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "values": ["value"]
+        },
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "tooltip": { "mode": "single", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:~\"^(${outcome:pipe})$\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats by (source_component) count() as events | sort by (events desc) | limit 10",
+          "legendFormat": "{{source_component}}",
+          "queryType": "stats",
+          "refId": "A"
+        }
+      ],
+      "title": "来源组件分布 (Source Component)",
+      "type": "piechart"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 13 },
+      "id": 7,
+      "options": {
+        "displayMode": "gradient",
+        "minVizHeight": 10,
+        "minVizWidth": 0,
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:~\"^(${outcome:pipe})$\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats by (actor_subject) count() as events | sort by (events desc) | limit 10",
+          "legendFormat": "{{actor_subject}}",
+          "queryType": "stats",
+          "refId": "A"
+        }
+      ],
+      "title": "操作主体 Top 10 (Top Actors)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 13 },
+      "id": 8,
+      "options": {
+        "displayMode": "gradient",
+        "minVizHeight": 10,
+        "minVizWidth": 0,
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:~\"^(${outcome:pipe})$\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats by (namespace) count() as events | sort by (events desc) | limit 10",
+          "legendFormat": "{{namespace}}",
+          "queryType": "stats",
+          "refId": "A"
+        }
+      ],
+      "title": "命名空间 Top 10 (Top Namespaces)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 13 },
+      "id": 9,
+      "options": {
+        "displayMode": "gradient",
+        "minVizHeight": 10,
+        "minVizWidth": 0,
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:~\"^(${outcome:pipe})$\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | stats by (category) count() as events | sort by (events desc) | limit 10",
+          "legendFormat": "{{category}}",
+          "queryType": "stats",
+          "refId": "A"
+        }
+      ],
+      "title": "事件分类 Top 10 (Top Categories)",
+      "type": "bargauge"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 20 },
+      "id": 102,
+      "title": "高危 / 拦截事件聚焦 (Security & High-Risk Events)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 21 },
+      "id": 10,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" AND (outcome_result:=\"Denied\" OR category:~\"workload\\.exec|ssh\\.|volume\\.purge\" OR target_resource:=\"secrets\" OR verb:in(\"delete\", \"deletecollection\")) | fields _time, _msg, cluster, namespace, actor_subject, source_component, category, verb, target_resource, target_kind, workload_name, outcome_result, event_id, raw_event",
+          "maxLines": 200,
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "高危与拒绝事件（Denied / Exec / SSH / Secret / Delete）",
+      "type": "logs"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 29 },
+      "id": 103,
+      "title": "审计事件明细时间线 (Audit Event Timeline)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${ds}"
+      },
+      "gridPos": { "h": 16, "w": 24, "x": 0, "y": 30 },
+      "id": 11,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${ds}"
+          },
+          "expr": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\" AND namespace:~\"^(${namespace:pipe})$\" AND source_component:~\"^(${source_component:pipe})$\" AND category:~\"^(${category:pipe})$\" AND outcome_result:~\"^(${outcome:pipe})$\" AND verb:~\"^(${verb:pipe})$\" AND actor_subject:~\"${actor}\" AND workload_name:~\"${workload}\" AND raw_event:~\"${keyword}\" | fields _time, _msg, cluster, workspace, namespace, actor_subject, source_component, category, verb, target_resource, target_kind, workload_name, outcome_result, correlation_id, event_id, raw_event",
+          "maxLines": 500,
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "审计日志明细（点击任意一行可展开完整 raw_event JSON）",
+      "type": "logs"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["audit", "security", "kubeport", "victorialogs"],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 0,
+        "includeAll": false,
+        "label": "VictoriaLogs",
+        "multi": false,
+        "name": "ds",
+        "options": [],
+        "query": "victoriametrics-logs-datasource",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "victoriametrics-logs-datasource", "uid": "${ds}" },
+        "definition": "cluster",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Cluster",
+        "multi": true,
+        "name": "cluster",
+        "options": [],
+        "query": {
+          "field": "cluster",
+          "limit": 100,
+          "query": "{source_component=~\".+\"}",
+          "type": "fieldValue"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "victoriametrics-logs-datasource", "uid": "${ds}" },
+        "definition": "namespace",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Namespace",
+        "multi": true,
+        "name": "namespace",
+        "options": [],
+        "query": {
+          "field": "namespace",
+          "limit": 200,
+          "query": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\"",
+          "type": "fieldValue"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "victoriametrics-logs-datasource", "uid": "${ds}" },
+        "definition": "source_component",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Source",
+        "multi": true,
+        "name": "source_component",
+        "options": [],
+        "query": {
+          "field": "source_component",
+          "limit": 100,
+          "query": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\"",
+          "type": "fieldValue"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "victoriametrics-logs-datasource", "uid": "${ds}" },
+        "definition": "category",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Category",
+        "multi": true,
+        "name": "category",
+        "options": [],
+        "query": {
+          "field": "category",
+          "limit": 100,
+          "query": "{source_component=~\".+\"} AND cluster:~\"^(${cluster:pipe})$\"",
+          "type": "fieldValue"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "hide": 0,
+        "includeAll": true,
+        "label": "Outcome",
+        "multi": true,
+        "name": "outcome",
+        "options": [
+          { "selected": true, "text": "All", "value": "$__all" },
+          { "selected": false, "text": "Success", "value": "Success" },
+          { "selected": false, "text": "Denied", "value": "Denied" },
+          { "selected": false, "text": "Failure", "value": "Failure" }
+        ],
+        "query": "Success,Denied,Failure",
+        "type": "custom"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "hide": 0,
+        "includeAll": true,
+        "label": "Verb",
+        "multi": true,
+        "name": "verb",
+        "options": [
+          { "selected": true, "text": "All", "value": "$__all" },
+          { "selected": false, "text": "create", "value": "create" },
+          { "selected": false, "text": "update", "value": "update" },
+          { "selected": false, "text": "patch", "value": "patch" },
+          { "selected": false, "text": "delete", "value": "delete" },
+          { "selected": false, "text": "deletecollection", "value": "deletecollection" },
+          { "selected": false, "text": "get", "value": "get" },
+          { "selected": false, "text": "list", "value": "list" }
+        ],
+        "query": "create,update,patch,delete,deletecollection,get,list",
+        "type": "custom"
+      },
+      {
+        "current": { "selected": false, "text": "", "value": "" },
+        "hide": 0,
+        "label": "Actor (正则/关键字)",
+        "name": "actor",
+        "options": [{ "selected": true, "text": "", "value": "" }],
+        "query": "",
+        "type": "textbox"
+      },
+      {
+        "current": { "selected": false, "text": "", "value": "" },
+        "hide": 0,
+        "label": "Workload (8跳溯源名)",
+        "name": "workload",
+        "options": [{ "selected": true, "text": "", "value": "" }],
+        "query": "",
+        "type": "textbox"
+      },
+      {
+        "current": { "selected": false, "text": "", "value": "" },
+        "hide": 0,
+        "label": "Keyword (全文搜索 raw_event)",
+        "name": "keyword",
+        "options": [{ "selected": true, "text": "", "value": "" }],
+        "query": "",
+        "type": "textbox"
+      }
+    ]
+  },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "KubePort Security Audit (VictoriaLogs)",
+  "uid": "scclabs-audit-vlogs",
+  "version": 1,
+  "weekStart": ""
+}
