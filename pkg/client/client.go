@@ -20,8 +20,13 @@ package client
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,13 +37,67 @@ import (
 
 // Config configures the async audit event emitter.
 type Config struct {
-	Endpoint      string // e.g. https://audit-ingestor.audit-system.svc:8443/ingest/v1/events
-	BearerToken   string
-	Cluster       string
-	BufferSize    int           // default 4096
-	BatchSize     int           // default 100
-	FlushInterval time.Duration // default 1s
-	HTTPClient    *http.Client
+	Endpoint           string // e.g. https://audit-ingestor.audit-system.svc:8443/ingest/v1/events
+	BearerToken        string
+	Cluster            string
+	CAFile             string        // optional PEM CA bundle path for HTTPS endpoints
+	InsecureSkipVerify bool          // skip TLS verification (development only)
+	BufferSize         int           // default 4096
+	BatchSize          int           // default 100
+	FlushInterval      time.Duration // default 1s
+	HTTPClient         *http.Client
+}
+
+type errRoundTripper struct {
+	err error
+}
+
+func (e errRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, e.err
+}
+
+// NewHTTPClient constructs an *http.Client with TLS 1.2+ and optional custom CA
+// trust bundle using only the Go standard library.
+func NewHTTPClient(caFile string, insecureSkipVerify bool, timeout time.Duration) (*http.Client, error) {
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	caFile = strings.TrimSpace(caFile)
+	if caFile == "" && !insecureSkipVerify {
+		return &http.Client{Timeout: timeout}, nil
+	}
+
+	tlsCfg := &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: insecureSkipVerify, //nolint:gosec // opt-in for local/dev self-signed testing
+	}
+	if caFile != "" {
+		pemBytes, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, fmt.Errorf("audit client: read ca file %q: %w", caFile, err)
+		}
+		pool, err := x509.SystemCertPool()
+		if err != nil || pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(pemBytes) {
+			return nil, errors.New("audit client: ca file contains no valid PEM certificates")
+		}
+		tlsCfg.RootCAs = pool
+	}
+
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
+	}
+	transport.TLSClientConfig = tlsCfg
+
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
+	}, nil
 }
 
 // Emitter asynchronously batches and delivers audit events without blocking callers.
@@ -75,7 +134,16 @@ func New(cfg Config) *Emitter {
 	}
 	hc := cfg.HTTPClient
 	if hc == nil {
-		hc = &http.Client{Timeout: 5 * time.Second}
+		var err error
+		hc, err = NewHTTPClient(cfg.CAFile, cfg.InsecureSkipVerify, 5*time.Second)
+		if err != nil {
+			// Fail closed: never fall back to an unverified or unintended root pool
+			// when an explicit CAFile failed to load.
+			hc = &http.Client{
+				Timeout:   5 * time.Second,
+				Transport: errRoundTripper{err: err},
+			}
+		}
 	}
 	e := &Emitter{
 		endpoint:      strings.TrimSpace(cfg.Endpoint),

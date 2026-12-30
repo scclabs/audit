@@ -62,6 +62,10 @@ func main() {
 		s3AllowPriv   = flag.Bool("s3-allow-private-ips", false, "allow S3 endpoint on private/loopback IPs (disables SSRF guard)")
 		ingestToken   = flag.String("ingest-bearer-token", os.Getenv("AUDIT_INGEST_TOKEN"), "bearer token required on /ingest/v1/* (required unless --allow-unauthenticated-ingest)")
 		allowUnauth   = flag.Bool("allow-unauthenticated-ingest", false, "explicitly allow unauthenticated /ingest/v1/* for local development")
+		tlsCertFile   = flag.String("tls-cert-file", os.Getenv("AUDIT_TLS_CERT_FILE"), "optional TLS server certificate PEM file for HTTPS listener")
+		tlsKeyFile    = flag.String("tls-key-file", os.Getenv("AUDIT_TLS_KEY_FILE"), "optional TLS server private key PEM file for HTTPS listener")
+		tlsSelfSigned = flag.Bool("tls-self-signed", false, "generate an ephemeral self-signed TLS certificate when --tls-cert-file/--tls-key-file are unset")
+		tlsSANs       = flag.String("tls-san", "", "optional comma-separated extra DNS names or IP SANs for --tls-self-signed")
 		hashKey       = flag.String("hash-chain-key", os.Getenv("AUDIT_HASH_CHAIN_KEY"), "HMAC-SHA256 sealing key for hash chain")
 		dropSysRead   = flag.Bool("drop-readonly-system", true, "filter noisy K8s system read/lease traffic")
 		enableEvents  = flag.Bool("enable-k8s-events-bridge", true, "watch KubePort operator events.k8s.io/v1")
@@ -77,7 +81,21 @@ func main() {
 	if strings.TrimSpace(*hashKey) == "" {
 		log.Warn("hash-chain-key not configured; tamper-evident hash chaining disabled")
 	}
-	log.Info("starting audit-ingestor", "version", version.Version, "cluster", *clusterName, "listen", *listenAddr)
+	var extraSANs []string
+	if strings.TrimSpace(*tlsSANs) != "" {
+		extraSANs = strings.Split(*tlsSANs, ",")
+	}
+	serverTLS, err := ingest.BuildServerTLSConfig(ingest.TLSConfig{
+		CertFile:   *tlsCertFile,
+		KeyFile:    *tlsKeyFile,
+		SelfSigned: *tlsSelfSigned,
+		SANs:       extraSANs,
+	})
+	if err != nil {
+		log.Error("configure ingestor tls failed", "err", err)
+		os.Exit(1)
+	}
+	log.Info("starting audit-ingestor", "version", version.Version, "cluster", *clusterName, "listen", *listenAddr, "tls", serverTLS != nil)
 
 	var backend store.Backend
 	if *vlURL != "" {
@@ -182,11 +200,18 @@ func main() {
 	srv := &http.Server{
 		Addr:              *listenAddr,
 		Handler:           pipe.Handler(),
+		TLSConfig:         serverTLS,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Error("http server failed", "err", err)
+		var serveErr error
+		if serverTLS != nil {
+			serveErr = srv.ListenAndServeTLS("", "")
+		} else {
+			serveErr = srv.ListenAndServe()
+		}
+		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			log.Error("http server failed", "err", serveErr)
 			os.Exit(1)
 		}
 	}()

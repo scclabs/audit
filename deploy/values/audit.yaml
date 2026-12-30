@@ -1,0 +1,67 @@
+# scclabs/audit 部署配置样本（完整字段说明见 charts/audit/values.yaml）
+
+image:
+  repository: ghcr.io/scclabs/audit
+  tag: "0.1.1"
+  pullPolicy: IfNotPresent
+
+clusterName: prod-cluster
+
+tolerations: []
+nodeSelector: {}
+
+manager:
+  replicas: 1
+  autoEnableSelector: "audit.scclabs.dev/enabled=true"
+  externalGatewayURL: "https://audit.example.com"
+
+ingestor:
+  replicas: 1
+  listenAddr: ":8443"
+  dropReadOnlySystem: true
+  enableK8sEventsBridge: true
+  # 留空时首次安装会自动生成 32 位随机密钥并持久化在 Secret/audit-ingestor-secrets；
+  # 生产环境建议填入固定随机值（如 openssl rand -hex 24 / 32），便于配置 kube-apiserver Webhook 与离线哈希链校验。
+  bearerToken: ""
+  hashChainKey: ""
+  # Kubernetes client-go 仅在 https:// 下才会发送 Bearer Token，生产环境保持 true。
+  # existingSecret 留空时首次安装会自动生成并持久化 10 年期 CA 与服务端证书至 Secret/audit-ingestor-tls。
+  tls:
+    enabled: true
+    existingSecret: ""
+    extraDNSNames: []
+    extraIPs: []
+  service:
+    # 可选：固定 audit-ingestor ClusterIP，便于 K3s / 宿主机网络控制面稳定接入
+    clusterIP: ""
+  victoriaLogs:
+    # VictoriaLogs Cluster 写入端（若为单节点版则填 http://victoria-logs.<ns>.svc:9428）
+    url: "http://vlc-vlinsert.vm.svc:9481"
+  wal:
+    enabled: true
+    dir: "/var/lib/audit-wal"
+    maxBytes: 536870912
+
+gateway:
+  replicas: 2
+  listenAddr: ":8080"
+  enableUI: true
+  stsAudience: "audit-gateway"
+  stsJWKSURL: ""
+  victoriaLogs:
+    # VictoriaLogs Cluster 查询端（若为单节点版则填 http://victoria-logs.<ns>.svc:9428）
+    url: "http://vlc-vlselect.vm.svc:9471"
+  service:
+    type: ClusterIP
+    port: 80
+
+# K8s >= 1.30 建议保持 true；低版本集群若不支持 ValidatingAdmissionPolicy 设为 false
+vap:
+  enabled: true
+
+# 集群已安装 Prometheus Operator 时可设为 true
+prometheusRule:
+  enabled: false
+
+agent:
+  enabled: false

@@ -1,4 +1,6 @@
 {{- if .Values.agent.enabled }}
+{{- $ingestorScheme := ternary "https" "http" .Values.ingestor.tls.enabled -}}
+{{- $ingestorTLSSecret := .Values.ingestor.tls.existingSecret | default "audit-ingestor-tls" -}}
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -29,7 +31,10 @@ spec:
           args:
             - "--file={{ .Values.agent.auditLogFile }}"
             - "--checkpoint=/var/lib/audit-agent/offset"
-            - "--ingestor-otlp-url=http://audit-ingestor.{{ .Release.Namespace }}.svc:8443/ingest/v1/otlp"
+            - "--ingestor-otlp-url={{ $ingestorScheme }}://audit-ingestor.{{ .Release.Namespace }}.svc:8443/ingest/v1/otlp"
+            {{- if .Values.ingestor.tls.enabled }}
+            - "--ingestor-ca-file=/etc/audit-tls/ca.crt"
+            {{- end }}
           env:
             - name: NODE_NAME
               valueFrom:
@@ -46,6 +51,11 @@ spec:
               readOnly: true
             - name: state
               mountPath: /var/lib/audit-agent
+            {{- if .Values.ingestor.tls.enabled }}
+            - name: ingestor-ca
+              mountPath: /etc/audit-tls
+              readOnly: true
+            {{- end }}
       volumes:
         - name: k8s-audit-log
           hostPath:
@@ -53,4 +63,12 @@ spec:
             type: DirectoryOrCreate
         - name: state
           emptyDir: {}
+        {{- if .Values.ingestor.tls.enabled }}
+        - name: ingestor-ca
+          secret:
+            secretName: {{ $ingestorTLSSecret }}
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
 {{- end }}

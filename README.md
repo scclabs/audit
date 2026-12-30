@@ -36,5 +36,7 @@ helm upgrade --install audit ./charts/audit \
 ## 文档索引
 
 - [架构设计方案](./docs/design.md)
+- [接入指南](./docs/integration.md)
+- [Helmwave 部署样本](./deploy/README.md)
 - [研发红线](./AGENTS.md)
 - [配套 kube-apiserver 审计策略基线](./config/k8s-audit-policy/audit-policy.yaml)

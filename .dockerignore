@@ -1,0 +1,9 @@
+.git
+.helmwave
+bin
+deploy
+docs
+*.out
+*.test
+coverage.txt
+.DS_Store

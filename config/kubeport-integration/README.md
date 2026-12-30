@@ -6,7 +6,7 @@
 
 ```yaml
   - name: audit
-    version: "0.1.0"
+    version: "0.1.1"
     repository: "oci://ghcr.io/scclabs/charts"
     condition: audit.enabled
 ```
@@ -42,6 +42,6 @@ audit:
 
 ## 3. `kp-apiserver` 无状态轻量埋点（可选）
 
-- 在 `apiserver/guard.go` 与 `apiserver/handlers/images.go`（Harbor 删除制品 / 签发吊销 `kp-*` Robot）中使用纯标准库 [`pkg/client`](../../pkg/client/client.go) 异步非阻塞推送至 `--audit-webhook-url`（`http://audit-ingestor.audit-system.svc:8443/ingest/v1/events`）。
+- 在 `apiserver/guard.go` 与 `apiserver/handlers/images.go`（Harbor 删除制品 / 签发吊销 `kp-*` Robot）中使用纯标准库 [`pkg/client`](../../pkg/client/client.go) 异步非阻塞推送至 `--audit-webhook-url`（`https://audit-ingestor.audit-system.svc:8443/ingest/v1/events`，通过 `CAFile` 挂载 `Secret/audit-ingestor-tls` 的 `ca.crt`）。
 - 在 `apiserver/auth/impersonate.go` 透传 `Extra: map[string][]string{"request-id": {reqID}}`，`audit-ingestor` 会自动将 `kp-apiserver` 入口审计与 `kube-apiserver` 原生审计通过 `correlationId` 串联成单条时间线。
 - Web 控制台 / `kpctl` 通过 `POST /v1/sts/token` 签发 `aud: "audit-gateway"`、`scope: "audit:read"`（或 `audit:sessions:read`）的短期 Ed25519 STS JWT，直连 `AuditTenant.status.auditURL` 查询审计流与播放 `.cast` 录屏，**`kp-apiserver` 保持零数据库与零业务查询代理**。

@@ -3,3 +3,4 @@ bin/
 *.test
 coverage.txt
 .DS_Store
+.helmwave/

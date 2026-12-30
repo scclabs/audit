@@ -1,3 +1,6 @@
+{{- $ingestorScheme := ternary "https" "http" .Values.ingestor.tls.enabled -}}
+{{- $ingestorProbeScheme := ternary "HTTPS" "HTTP" .Values.ingestor.tls.enabled -}}
+{{- $ingestorTLSSecret := .Values.ingestor.tls.existingSecret | default "audit-ingestor-tls" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -83,6 +86,10 @@ spec:
             - "--wal-dir={{ .Values.ingestor.wal.dir }}"
             - "--wal-max-bytes={{ .Values.ingestor.wal.maxBytes | int64 }}"
             {{- end }}
+            {{- if .Values.ingestor.tls.enabled }}
+            - "--tls-cert-file=/etc/audit-tls/tls.crt"
+            - "--tls-key-file=/etc/audit-tls/tls.key"
+            {{- end }}
           env:
             - name: AUDIT_INGEST_TOKEN
               valueFrom:
@@ -98,23 +105,37 @@ spec:
             - name: http
               containerPort: 8443
           livenessProbe:
-            httpGet: { path: /healthz, port: http }
+            httpGet: { path: /healthz, port: http, scheme: {{ $ingestorProbeScheme }} }
           readinessProbe:
-            httpGet: { path: /readyz, port: http }
+            httpGet: { path: /readyz, port: http, scheme: {{ $ingestorProbeScheme }} }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          {{- if .Values.ingestor.wal.enabled }}
+          {{- if or .Values.ingestor.wal.enabled .Values.ingestor.tls.enabled }}
           volumeMounts:
+            {{- if .Values.ingestor.wal.enabled }}
             - name: wal
               mountPath: {{ .Values.ingestor.wal.dir }}
+            {{- end }}
+            {{- if .Values.ingestor.tls.enabled }}
+            - name: tls
+              mountPath: /etc/audit-tls
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if .Values.ingestor.wal.enabled }}
+      {{- if or .Values.ingestor.wal.enabled .Values.ingestor.tls.enabled }}
       volumes:
+        {{- if .Values.ingestor.wal.enabled }}
         - name: wal
           emptyDir: {}
+        {{- end }}
+        {{- if .Values.ingestor.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ $ingestorTLSSecret }}
+        {{- end }}
       {{- end }}
 ---
 apiVersion: v1
@@ -123,6 +144,9 @@ metadata:
   name: audit-ingestor
   namespace: {{ .Release.Namespace }}
 spec:
+  {{- if .Values.ingestor.service.clusterIP }}
+  clusterIP: {{ .Values.ingestor.service.clusterIP }}
+  {{- end }}
   selector:
     app.kubernetes.io/name: audit-ingestor
   ports:
@@ -172,7 +196,10 @@ spec:
             {{- if .Values.gateway.stsJWKSURL }}
             - "--sts-jwks-url={{ .Values.gateway.stsJWKSURL }}"
             {{- end }}
-            - "--self-audit-url=http://audit-ingestor.{{ .Release.Namespace }}.svc:8443/ingest/v1/events"
+            - "--self-audit-url={{ $ingestorScheme }}://audit-ingestor.{{ .Release.Namespace }}.svc:8443/ingest/v1/events"
+            {{- if .Values.ingestor.tls.enabled }}
+            - "--self-audit-ca-file=/etc/audit-tls/ca.crt"
+            {{- end }}
           env:
             - name: AUDIT_INGEST_TOKEN
               valueFrom:
@@ -191,6 +218,21 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          {{- if .Values.ingestor.tls.enabled }}
+          volumeMounts:
+            - name: ingestor-ca
+              mountPath: /etc/audit-tls
+              readOnly: true
+          {{- end }}
+      {{- if .Values.ingestor.tls.enabled }}
+      volumes:
+        - name: ingestor-ca
+          secret:
+            secretName: {{ $ingestorTLSSecret }}
+            items:
+              - key: ca.crt
+                path: ca.crt
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

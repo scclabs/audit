@@ -21,6 +21,15 @@ ingestor:
   # Optional explicit secrets; when empty a stable per-release Secret is generated.
   bearerToken: ""
   hashChainKey: ""
+  tls:
+    enabled: true
+    # Optional pre-existing TLS Secret containing tls.crt, tls.key, and ca.crt.
+    # When empty, the chart generates and persists a 10-year CA and server certificate.
+    existingSecret: ""
+    extraDNSNames: []
+    extraIPs: []
+  service:
+    clusterIP: ""
   victoriaLogs:
     url: ""
   wal:

@@ -1,0 +1,11 @@
+# 托管 Kubernetes（无法修改 kube-apiserver --audit-webhook-config-file）覆盖配置样本
+# 在 deploy/helmwave.yml 的 values 列表中取消注释引入
+agent:
+  enabled: true
+  auditLogFile: "/var/log/kubernetes/audit/audit.log"
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: ""
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule

@@ -1,0 +1,201 @@
+# Kubernetes kube-apiserver 生产审计策略基线（适配 KubePort + NVIDIA GPU Operator + Project HAMi）
+# 挂载至控制面节点：/etc/kubernetes/audit/audit-policy.yaml
+# 配套 Webhook 配置见同目录：webhook-config.yaml.example
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - "RequestReceived"
+rules:
+  # 1. 丢弃高频探针、指标与 API 元数据发现端点
+  - level: None
+    nonResourceURLs:
+      - "/healthz*"
+      - "/readyz*"
+      - "/livez*"
+      - "/metrics"
+      - "/version"
+      - "/openapi/*"
+
+  # 2. 【置顶高危捕获】始终审计所有交互式/特权 Pod 子资源（无论发起方身份）
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/exec", "pods/attach", "pods/portforward", "pods/ephemeralcontainers"]
+
+  # 3. 丢弃选主租约、服务端点心跳与原生 K8s Events 广播噪音
+  #    （KubePort 13 个自治算子的治理事件已由 audit-ingestor 内置 K8sEventsBridge 按白名单定向采集，
+  #     此处屏蔽原生 events 可彻底消除 gpu-operator / hami 调度重试与设备状态事件刷屏）
+  - level: None
+    resources:
+      - group: "coordination.k8s.io"
+        resources: ["leases"]
+      - group: ""
+        resources: ["endpoints", "events"]
+      - group: "discovery.k8s.io"
+        resources: ["endpointslices"]
+      - group: "events.k8s.io"
+        resources: ["events"]
+
+  # 4. 【GPU Operator / NFD / HAMi CRD 状态降噪】
+  #    丢弃 NFD 节点特征高频心跳（NodeFeature）以及 nvidia.com / hami.io CRD 的 /status 子资源周期调谐；
+  #    管理员对 ClusterPolicy / NvidiaDriver 等主资源（spec）的变更仍由下方规则 9 按 RequestResponse 完整记录。
+  - level: None
+    resources:
+      - group: "nfd.k8s-sigs.io"
+        resources: ["nodefeatures", "nodefeatures/status", "nodefeaturerules/status"]
+  - level: None
+    verbs: ["update", "patch"]
+    resources:
+      - group: "nvidia.com"
+        resources: ["*/status"]
+      - group: "hami.io"
+        resources: ["*/status"]
+
+  # 5. 【GPU Operator & HAMi & Kubelet 节点/Pod 高频心跳与设备锁降噪】
+  #    - HAMi (scheduler / device-plugin) 每数秒 patch Node 握手注解（hami.io/node-handshake、mutex.lock）与业务 Pod 分配注解；
+  #    - GPU Operator (GFD / NFD / device-plugin / mig-manager) 与 kubelet 周期性 patch Node 标签及 nodes/status、pods/status；
+  #    仅对节点与系统/GPU 组件身份的 update/patch（及 pods/binding）静默丢弃：
+  #    人工执行 kubectl cordon/taint/label node 或 Pod 的 create/delete 仍会被完整审计。
+  - level: None
+    verbs: ["update", "patch"]
+    users:
+      - "system:kube-controller-manager"
+      - "system:kube-scheduler"
+      - "system:apiserver"
+    userGroups:
+      - "system:nodes"
+      - "system:serviceaccounts:kube-system"
+      - "system:serviceaccounts:gpu-operator"
+      - "system:serviceaccounts:nvidia-gpu-operator"
+      - "system:serviceaccounts:hami-system"
+      - "system:serviceaccounts:hami"
+      - "system:serviceaccounts:vgpu-system"
+    resources:
+      - group: ""
+        resources: ["nodes", "nodes/status", "pods", "pods/status"]
+      - group: "apps"
+        resources: ["daemonsets/status", "deployments/status", "replicasets/status", "statefulsets/status"]
+      - group: "batch"
+        resources: ["jobs/status", "cronjobs/status"]
+
+  - level: None
+    verbs: ["create", "update", "patch"]
+    users:
+      - "system:kube-scheduler"
+    userGroups:
+      - "system:serviceaccounts:kube-system"
+      - "system:serviceaccounts:hami-system"
+      - "system:serviceaccounts:hami"
+      - "system:serviceaccounts:vgpu-system"
+    resources:
+      - group: ""
+        resources: ["pods/binding"]
+
+  # 6. 【GPU Operator & HAMi 系统命名空间内部 ConfigMap 锁/状态高频刷新降噪】
+  #    保留 create/delete 以及人类管理员的修改，仅过滤组件在基础设施命名空间内的周期 update/patch
+  - level: None
+    verbs: ["update", "patch"]
+    userGroups:
+      - "system:serviceaccounts:kube-system"
+      - "system:serviceaccounts:gpu-operator"
+      - "system:serviceaccounts:nvidia-gpu-operator"
+      - "system:serviceaccounts:hami-system"
+      - "system:serviceaccounts:hami"
+      - "system:serviceaccounts:vgpu-system"
+    namespaces:
+      - "kube-system"
+      - "gpu-operator"
+      - "nvidia-gpu-operator"
+      - "hami-system"
+      - "hami"
+      - "vgpu-system"
+    resources:
+      - group: ""
+        resources: ["configmaps"]
+
+  # 7. 丢弃系统节点与基础设施控制器的高频 TokenReview/SAR 鉴权调用及只读 Informer (get/list/watch) 流量
+  - level: None
+    verbs: ["create"]
+    users:
+      - "system:kube-controller-manager"
+      - "system:kube-scheduler"
+      - "system:apiserver"
+    userGroups:
+      - "system:nodes"
+      - "system:serviceaccounts:kube-system"
+      - "system:serviceaccounts:gpu-operator"
+      - "system:serviceaccounts:nvidia-gpu-operator"
+      - "system:serviceaccounts:hami-system"
+      - "system:serviceaccounts:hami"
+      - "system:serviceaccounts:vgpu-system"
+      - "system:serviceaccounts:audit-system"
+      - "system:serviceaccounts:vm"
+    resources:
+      - group: "authentication.k8s.io"
+        resources: ["tokenreviews"]
+      - group: "authorization.k8s.io"
+        resources: ["subjectaccessreviews", "selfsubjectaccessreviews", "localsubjectaccessreviews"]
+
+  - level: None
+    verbs: ["get", "list", "watch"]
+    users:
+      - "system:kube-controller-manager"
+      - "system:kube-scheduler"
+      - "system:kube-proxy"
+      - "system:apiserver"
+    userGroups:
+      - "system:nodes"
+      - "system:serviceaccounts:kube-system"
+      - "system:serviceaccounts:gpu-operator"
+      - "system:serviceaccounts:nvidia-gpu-operator"
+      - "system:serviceaccounts:hami-system"
+      - "system:serviceaccounts:hami"
+      - "system:serviceaccounts:vgpu-system"
+      - "system:serviceaccounts:audit-system"
+      - "system:serviceaccounts:vm"
+
+  # 8. 【安全红线】敏感凭据资源强制上限为 Metadata（严禁记录 Secret / Token 明文载荷）
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets", "serviceaccounts/token"]
+      - group: "authentication.k8s.io"
+        resources: ["tokenreviews"]
+      - group: "authorization.k8s.io"
+        resources: ["subjectaccessreviews", "selfsubjectaccessreviews", "localsubjectaccessreviews"]
+      - group: "certificates.k8s.io"
+        resources: ["certificatesigningrequests"]
+
+  # 9. 记录全部 *.scclabs.dev CRD 及 GPU/vGPU 策略主资源（如 ClusterPolicy spec）变更的完整 RequestResponse
+  - level: RequestResponse
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+    resources:
+      - group: "workspace.scclabs.dev"
+      - group: "obs.scclabs.dev"
+      - group: "metering.scclabs.dev"
+      - group: "audit.scclabs.dev"
+      - group: "devbox.scclabs.dev"
+      - group: "training.scclabs.dev"
+      - group: "infer.scclabs.dev"
+      - group: "sshgw.scclabs.dev"
+      - group: "fileserver.scclabs.dev"
+      - group: "voltrash.scclabs.dev"
+      - group: "imgbuild.scclabs.dev"
+      - group: "modelhub.scclabs.dev"
+      - group: "datadock.scclabs.dev"
+      - group: "nodehealth.scclabs.dev"
+      - group: "nvidia.com"
+      - group: "hami.io"
+
+  # 10. 记录租户核心资源、RBAC 与网络网关策略变更的完整 RequestResponse
+  - level: RequestResponse
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+    resources:
+      - group: ""
+        resources: ["persistentvolumeclaims", "configmaps", "services", "serviceaccounts", "namespaces"]
+      - group: "rbac.authorization.k8s.io"
+      - group: "networking.k8s.io"
+      - group: "gateway.networking.k8s.io"
+
+  # 11. 全局兜底：其余请求（如 Pod 创建/删除、人工节点 cordon/taint/label、准入拒绝等）记录 Metadata
+  - level: Metadata

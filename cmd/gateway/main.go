@@ -40,18 +40,20 @@ import (
 
 func main() {
 	var (
-		listenAddr     = flag.String("listen-addr", ":8080", "HTTP listen address")
-		clusterName    = flag.String("cluster-name", "local", "logical cluster identifier")
-		platformNS     = flag.String("platform-namespace", "audit-system", "namespace holding AuditView CRDs")
-		vlURL          = flag.String("victorialogs-url", "", "VictoriaLogs base URL")
-		selfAuditURL   = flag.String("self-audit-url", "", "audit-ingestor /ingest/v1/events URL for self-audit")
-		selfAuditToken = flag.String("self-audit-token", os.Getenv("AUDIT_INGEST_TOKEN"), "optional bearer token for self-audit ingest")
-		adminTokenHash = flag.String("admin-token-hash", "", "optional hex SHA-256 cluster-admin token")
-		stsJWKSURL     = flag.String("sts-jwks-url", "", "optional kp-apiserver /.well-known/jwks.json URL")
-		stsAudience    = flag.String("sts-audience", "audit-gateway", "expected Ed25519 STS audience")
-		recordingsDir  = flag.String("ssh-recordings-dir", "", "optional os.Root directory storing .cast files")
-		enableUI       = flag.Bool("enable-ui", true, "serve embedded Audit Console SPA at /")
-		kubeconfig     = flag.String("kubeconfig", "", "optional kubeconfig path")
+		listenAddr        = flag.String("listen-addr", ":8080", "HTTP listen address")
+		clusterName       = flag.String("cluster-name", "local", "logical cluster identifier")
+		platformNS        = flag.String("platform-namespace", "audit-system", "namespace holding AuditView CRDs")
+		vlURL             = flag.String("victorialogs-url", "", "VictoriaLogs base URL")
+		selfAuditURL      = flag.String("self-audit-url", "", "audit-ingestor /ingest/v1/events URL for self-audit")
+		selfAuditToken    = flag.String("self-audit-token", os.Getenv("AUDIT_INGEST_TOKEN"), "optional bearer token for self-audit ingest")
+		selfAuditCAFile   = flag.String("self-audit-ca-file", os.Getenv("AUDIT_INGEST_CA_FILE"), "optional PEM CA bundle for HTTPS --self-audit-url")
+		selfAuditInsecure = flag.Bool("self-audit-insecure-skip-verify", false, "skip TLS verification for --self-audit-url (development only)")
+		adminTokenHash    = flag.String("admin-token-hash", "", "optional hex SHA-256 cluster-admin token")
+		stsJWKSURL        = flag.String("sts-jwks-url", "", "optional kp-apiserver /.well-known/jwks.json URL")
+		stsAudience       = flag.String("sts-audience", "audit-gateway", "expected Ed25519 STS audience")
+		recordingsDir     = flag.String("ssh-recordings-dir", "", "optional os.Root directory storing .cast files")
+		enableUI          = flag.Bool("enable-ui", true, "serve embedded Audit Console SPA at /")
+		kubeconfig        = flag.String("kubeconfig", "", "optional kubeconfig path")
 	)
 	flag.Parse()
 
@@ -120,7 +122,17 @@ func main() {
 	var selfAuditFn func(event.Event)
 	var emitter *client.Emitter
 	if *selfAuditURL != "" {
-		emitter = client.New(client.Config{Endpoint: *selfAuditURL, BearerToken: *selfAuditToken, Cluster: *clusterName})
+		selfHC, err := client.NewHTTPClient(*selfAuditCAFile, *selfAuditInsecure, 5*time.Second)
+		if err != nil {
+			log.Error("configure self-audit http client failed", "err", err)
+			os.Exit(1)
+		}
+		emitter = client.New(client.Config{
+			Endpoint:    *selfAuditURL,
+			BearerToken: *selfAuditToken,
+			Cluster:     *clusterName,
+			HTTPClient:  selfHC,
+		})
 		selfAuditFn = func(ev event.Event) { emitter.Emit(ev) }
 	}
 

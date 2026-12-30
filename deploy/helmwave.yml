@@ -1,0 +1,27 @@
+project: scclabs-audit
+version: 0.41.1
+
+registries:
+  - host: ghcr.io
+
+repositories: []
+
+releases:
+  - name: audit
+    namespace: audit-system
+    create_namespace: true
+    tags:
+      - audit
+    chart:
+      name: oci://ghcr.io/scclabs/charts/audit
+      version: 0.1.1
+      # 本地调试未发布的 Chart 修改时可切换回本地路径：
+      # name: ../charts/audit
+    wait: true
+    wait_for_jobs: true
+    timeout: 5m
+    atomic: true
+    values:
+      - ./values/audit.yaml
+      # 托管 K8s（无法配置 kube-apiserver Webhook）时取消下一行注释以启用 audit-agent DaemonSet
+      # - ./values/audit-managed-k8s.yaml

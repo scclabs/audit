@@ -1,0 +1,36 @@
+# kube-apiserver 原生审计 Webhook 配置样本
+# 放置于控制面节点：/etc/kubernetes/audit/webhook-config.yaml
+# 配套审计策略文件见同目录：audit-policy.yaml
+#
+# kube-apiserver 推荐启动参数：
+#   --audit-policy-file=/etc/kubernetes/audit/audit-policy.yaml
+#   --audit-webhook-config-file=/etc/kubernetes/audit/webhook-config.yaml
+#   --audit-webhook-mode=batch
+#   --audit-webhook-batch-max-size=400
+#   --audit-webhook-batch-max-wait=2s
+apiVersion: v1
+kind: Config
+clusters:
+  - name: audit-ingestor
+    cluster:
+      # 注意：Kubernetes client-go 仅在 https:// 下才会发送 user.token。
+      # 若控制面走宿主机网络（如 K3s / kubeadm）无法直接解析集群 .svc 域名，
+      # 可将 server 改为 https://<AUDIT_INGESTOR_CLUSTER_IP>:8443/ingest/v1/k8s-audit，
+      # 并配合下方 tls-server-name 严格校验服务端证书。
+      server: https://<REPLACE_WITH_AUDIT_INGESTOR_CLUSTER_IP>:8443/ingest/v1/k8s-audit
+      tls-server-name: audit-ingestor.audit-system.svc
+      # 填入 Secret/audit-ingestor-tls 中 base64 编码的 ca.crt：
+      # kubectl -n audit-system get secret audit-ingestor-tls -o jsonpath='{.data.ca\.crt}'
+      certificate-authority-data: <REPLACE_WITH_BASE64_CA_CRT>
+contexts:
+  - name: default
+    context:
+      cluster: audit-ingestor
+      user: kube-apiserver
+current-context: default
+users:
+  - name: kube-apiserver
+    user:
+      # 填入 Secret/audit-ingestor-secrets 中的 token：
+      # kubectl -n audit-system get secret audit-ingestor-secrets -o jsonpath='{.data.token}' | base64 -d
+      token: "<REPLACE_WITH_AUDIT_INGEST_TOKEN>"

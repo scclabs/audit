@@ -2,8 +2,8 @@ apiVersion: v2
 name: audit
 description: KubePort L1 multi-tenant security audit operator, redacting ingestion pipeline, and zero-Secret isolation query gateway
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.1.1
+appVersion: "0.1.1"
 home: https://github.com/scclabs/audit
 sources:
   - https://github.com/scclabs/audit
