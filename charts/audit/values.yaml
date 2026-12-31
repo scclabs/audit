@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/scclabs/audit
-  tag: ""
+  tag: "0.1.3"
   pullPolicy: IfNotPresent
 
 clusterName: local
