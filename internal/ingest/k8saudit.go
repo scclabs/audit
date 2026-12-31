@@ -120,7 +120,10 @@ func ShouldKeepK8sAuditEvent(in *K8sAuditEvent, dropReadOnlySystem bool) bool {
 		if in.ObjectRef.Resource == "leases" && in.ObjectRef.APIGroup == "coordination.k8s.io" {
 			return false
 		}
-		if (in.ObjectRef.Resource == "tokenreviews" || in.ObjectRef.Resource == "subjectaccessreviews") && in.Verb == "create" {
+		if (in.ObjectRef.Resource == "tokenreviews" ||
+			in.ObjectRef.Resource == "subjectaccessreviews" ||
+			in.ObjectRef.Resource == "selfsubjectaccessreviews" ||
+			in.ObjectRef.Resource == "localsubjectaccessreviews") && in.Verb == "create" {
 			return false
 		}
 		// Always keep interactive subresources and token requests.

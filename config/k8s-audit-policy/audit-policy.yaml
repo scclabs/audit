@@ -36,8 +36,9 @@ rules:
       - group: "events.k8s.io"
         resources: ["events"]
 
-  # 4. Drop NFD NodeFeature churn and GPU Operator / HAMi CRD /status subresource reconciles
-  #    (admin mutations to ClusterPolicy / NvidiaDriver specs still hit rule 9 RequestResponse).
+  # 4. Drop NFD NodeFeature churn, GPU Operator / HAMi CRD /status reconciles,
+  #    and cert-manager ACME challenge/status polling retries.
+  #    (Admin mutations to ClusterPolicy / NvidiaDriver / Certificate / Issuer specs remain audited.)
   - level: None
     resources:
       - group: "nfd.k8s-sigs.io"
@@ -49,16 +50,43 @@ rules:
         resources: ["*/status"]
       - group: "hami.io"
         resources: ["*/status"]
+  - level: None
+    verbs: ["update", "patch"]
+    userGroups:
+      - "system:serviceaccounts:cert-manager"
+    resources:
+      - group: "acme.cert-manager.io"
+        resources: ["challenges", "challenges/status", "orders", "orders/status"]
+      - group: "cert-manager.io"
+        resources: ["*/status"]
+  - level: None
+    verbs: ["create"]
+    userGroups:
+      - "system:serviceaccounts:cert-manager"
+    resources:
+      - group: "paracloud.com"
+        resources: ["alidns-solver"]
 
   # 5. Drop high-frequency Node/Pod heartbeats, device registration, and vGPU lock/allocation
   #    annotation patches from kubelet, GPU Operator, and HAMi controllers.
-  #    Human node operations (cordon/taint/label) and Pod create/delete remain audited.
+  #    NOTE: In audit.k8s.io/v1 PolicyRule, users and userGroups are ANDed when in the same rule,
+  #    so they MUST be split into separate rules.
   - level: None
     verbs: ["update", "patch"]
     users:
       - "system:kube-controller-manager"
       - "system:kube-scheduler"
       - "system:apiserver"
+    resources:
+      - group: ""
+        resources: ["nodes", "nodes/status", "pods", "pods/status"]
+      - group: "apps"
+        resources: ["daemonsets/status", "deployments/status", "replicasets/status", "statefulsets/status"]
+      - group: "batch"
+        resources: ["jobs/status", "cronjobs/status"]
+
+  - level: None
+    verbs: ["update", "patch"]
     userGroups:
       - "system:nodes"
       - "system:serviceaccounts:kube-system"
@@ -79,6 +107,12 @@ rules:
     verbs: ["create", "update", "patch"]
     users:
       - "system:kube-scheduler"
+    resources:
+      - group: ""
+        resources: ["pods/binding"]
+
+  - level: None
+    verbs: ["create", "update", "patch"]
     userGroups:
       - "system:serviceaccounts:kube-system"
       - "system:serviceaccounts:hami-system"
@@ -110,12 +144,21 @@ rules:
         resources: ["configmaps"]
 
   # 7. Drop system/infrastructure controller authn/authz probes and read-only informer traffic.
+  #    (users and userGroups MUST be separate rules because audit.k8s.io/v1 ANDs them within one rule.)
   - level: None
     verbs: ["create"]
     users:
       - "system:kube-controller-manager"
       - "system:kube-scheduler"
       - "system:apiserver"
+    resources:
+      - group: "authentication.k8s.io"
+        resources: ["tokenreviews"]
+      - group: "authorization.k8s.io"
+        resources: ["subjectaccessreviews", "selfsubjectaccessreviews", "localsubjectaccessreviews"]
+
+  - level: None
+    verbs: ["create"]
     userGroups:
       - "system:nodes"
       - "system:serviceaccounts:kube-system"
@@ -126,6 +169,11 @@ rules:
       - "system:serviceaccounts:vgpu-system"
       - "system:serviceaccounts:audit-system"
       - "system:serviceaccounts:vm"
+      - "system:serviceaccounts:cert-manager"
+      - "system:serviceaccounts:kyverno"
+      - "system:serviceaccounts:volcano-system"
+      - "system:serviceaccounts:metallb"
+      - "system:serviceaccounts:higress"
     resources:
       - group: "authentication.k8s.io"
         resources: ["tokenreviews"]
@@ -139,6 +187,9 @@ rules:
       - "system:kube-scheduler"
       - "system:kube-proxy"
       - "system:apiserver"
+
+  - level: None
+    verbs: ["get", "list", "watch"]
     userGroups:
       - "system:nodes"
       - "system:serviceaccounts:kube-system"
@@ -149,6 +200,21 @@ rules:
       - "system:serviceaccounts:vgpu-system"
       - "system:serviceaccounts:audit-system"
       - "system:serviceaccounts:vm"
+      - "system:serviceaccounts:cert-manager"
+      - "system:serviceaccounts:kyverno"
+      - "system:serviceaccounts:volcano-system"
+      - "system:serviceaccounts:metallb"
+      - "system:serviceaccounts:higress"
+
+  # 7c. Drop routine kubelet (system:nodes) projected ServiceAccount token renewals for running Pods
+  #     (human / non-node kubectl create token requests remain audited at Metadata by rule 8).
+  - level: None
+    verbs: ["create"]
+    userGroups:
+      - "system:nodes"
+    resources:
+      - group: ""
+        resources: ["serviceaccounts/token"]
 
   # 8. NEVER log Secret, TokenReview, or TokenRequest payloads (Metadata only).
   - level: Metadata

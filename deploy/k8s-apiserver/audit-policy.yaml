@@ -36,9 +36,10 @@ rules:
       - group: "events.k8s.io"
         resources: ["events"]
 
-  # 4. 【GPU Operator / NFD / HAMi CRD 状态降噪】
+  # 4. 【GPU Operator / NFD / HAMi / cert-manager 状态与 ACME 挑战降噪】
   #    丢弃 NFD 节点特征高频心跳（NodeFeature）以及 nvidia.com / hami.io CRD 的 /status 子资源周期调谐；
-  #    管理员对 ClusterPolicy / NvidiaDriver 等主资源（spec）的变更仍由下方规则 9 按 RequestResponse 完整记录。
+  #    丢弃 cert-manager 对 ACME challenges/orders 及 */status 的高频重试更新与 DNS-01 webhook solver 调用；
+  #    管理员对 ClusterPolicy / NvidiaDriver / Certificate / Issuer 主资源的变更仍会被完整记录。
   - level: None
     resources:
       - group: "nfd.k8s-sigs.io"
@@ -50,11 +51,26 @@ rules:
         resources: ["*/status"]
       - group: "hami.io"
         resources: ["*/status"]
+  - level: None
+    verbs: ["update", "patch"]
+    userGroups:
+      - "system:serviceaccounts:cert-manager"
+    resources:
+      - group: "acme.cert-manager.io"
+        resources: ["challenges", "challenges/status", "orders", "orders/status"]
+      - group: "cert-manager.io"
+        resources: ["*/status"]
+  - level: None
+    verbs: ["create"]
+    userGroups:
+      - "system:serviceaccounts:cert-manager"
+    resources:
+      - group: "paracloud.com"
+        resources: ["alidns-solver"]
 
   # 5. 【GPU Operator & HAMi & Kubelet 节点/Pod 高频心跳与设备锁降噪】
-  #    - HAMi (scheduler / device-plugin) 每数秒 patch Node 握手注解（hami.io/node-handshake、mutex.lock）与业务 Pod 分配注解；
-  #    - GPU Operator (GFD / NFD / device-plugin / mig-manager) 与 kubelet 周期性 patch Node 标签及 nodes/status、pods/status；
-  #    仅对节点与系统/GPU 组件身份的 update/patch（及 pods/binding）静默丢弃：
+  #    注意：Kubernetes audit.k8s.io/v1 中同一条规则内的 users 与 userGroups 为 AND 关系，
+  #    因此必须拆分为两条独立规则才能分别命中系统内置用户与节点/控制器 ServiceAccount 组。
   #    人工执行 kubectl cordon/taint/label node 或 Pod 的 create/delete 仍会被完整审计。
   - level: None
     verbs: ["update", "patch"]
@@ -62,6 +78,16 @@ rules:
       - "system:kube-controller-manager"
       - "system:kube-scheduler"
       - "system:apiserver"
+    resources:
+      - group: ""
+        resources: ["nodes", "nodes/status", "pods", "pods/status"]
+      - group: "apps"
+        resources: ["daemonsets/status", "deployments/status", "replicasets/status", "statefulsets/status"]
+      - group: "batch"
+        resources: ["jobs/status", "cronjobs/status"]
+
+  - level: None
+    verbs: ["update", "patch"]
     userGroups:
       - "system:nodes"
       - "system:serviceaccounts:kube-system"
@@ -82,6 +108,12 @@ rules:
     verbs: ["create", "update", "patch"]
     users:
       - "system:kube-scheduler"
+    resources:
+      - group: ""
+        resources: ["pods/binding"]
+
+  - level: None
+    verbs: ["create", "update", "patch"]
     userGroups:
       - "system:serviceaccounts:kube-system"
       - "system:serviceaccounts:hami-system"
@@ -114,12 +146,21 @@ rules:
         resources: ["configmaps"]
 
   # 7. 丢弃系统节点与基础设施控制器的高频 TokenReview/SAR 鉴权调用及只读 Informer (get/list/watch) 流量
+  #    （users 与 userGroups 必须拆分为独立规则，避免 AND 逻辑导致规则失效）
   - level: None
     verbs: ["create"]
     users:
       - "system:kube-controller-manager"
       - "system:kube-scheduler"
       - "system:apiserver"
+    resources:
+      - group: "authentication.k8s.io"
+        resources: ["tokenreviews"]
+      - group: "authorization.k8s.io"
+        resources: ["subjectaccessreviews", "selfsubjectaccessreviews", "localsubjectaccessreviews"]
+
+  - level: None
+    verbs: ["create"]
     userGroups:
       - "system:nodes"
       - "system:serviceaccounts:kube-system"
@@ -130,6 +171,11 @@ rules:
       - "system:serviceaccounts:vgpu-system"
       - "system:serviceaccounts:audit-system"
       - "system:serviceaccounts:vm"
+      - "system:serviceaccounts:cert-manager"
+      - "system:serviceaccounts:kyverno"
+      - "system:serviceaccounts:volcano-system"
+      - "system:serviceaccounts:metallb"
+      - "system:serviceaccounts:higress"
     resources:
       - group: "authentication.k8s.io"
         resources: ["tokenreviews"]
@@ -143,6 +189,9 @@ rules:
       - "system:kube-scheduler"
       - "system:kube-proxy"
       - "system:apiserver"
+
+  - level: None
+    verbs: ["get", "list", "watch"]
     userGroups:
       - "system:nodes"
       - "system:serviceaccounts:kube-system"
@@ -153,6 +202,21 @@ rules:
       - "system:serviceaccounts:vgpu-system"
       - "system:serviceaccounts:audit-system"
       - "system:serviceaccounts:vm"
+      - "system:serviceaccounts:cert-manager"
+      - "system:serviceaccounts:kyverno"
+      - "system:serviceaccounts:volcano-system"
+      - "system:serviceaccounts:metallb"
+      - "system:serviceaccounts:higress"
+
+  # 7c. 丢弃 kubelet (system:nodes) 为运行中 Pod 自动续期 Projected ServiceAccount Token 的高频例行请求
+  #     （人类用户或其他 ServiceAccount 手动 kubectl create token 仍由下方规则 8 按 Metadata 完整审计）
+  - level: None
+    verbs: ["create"]
+    userGroups:
+      - "system:nodes"
+    resources:
+      - group: ""
+        resources: ["serviceaccounts/token"]
 
   # 8. 【安全红线】敏感凭据资源强制上限为 Metadata（严禁记录 Secret / Token 明文载荷）
   - level: Metadata
