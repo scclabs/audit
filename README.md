@@ -35,8 +35,8 @@ helm upgrade --install audit ./charts/audit \
 
 ## 文档索引
 
+- [生产部署手册（Helmwave / K3s / Kubespray）](./deploy/README.md)
 - [架构设计方案](./docs/design.md)
-- [接入指南](./docs/integration.md)
-- [Helmwave 部署样本](./deploy/README.md)
+- [组件与 SDK 接入指南](./docs/integration.md)
 - [研发红线](./AGENTS.md)
 - [配套 kube-apiserver 审计策略基线](./config/k8s-audit-policy/audit-policy.yaml)
